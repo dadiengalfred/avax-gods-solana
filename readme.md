@@ -375,7 +375,7 @@ cd ../client && node deploy.devnet.mjs
 
 The deploy script is resumable and verifies the on-chain bytes. Never commit keypairs; `solana/target` is git-ignored.
 
-**Hosting.** Serve `client/dist` over HTTPS with fallback to `index.html`, and keep `rift.html`. The online lobby uses the presence handler in [presence.js](client/presence.js) at `/api/presence`, which needs a Node server or shared storage.
+**Hosting on Vercel.** Import the repository and set the root directory to `client`. [vercel.json](client/vercel.json) builds with Vite, serves `rift.html`, and falls back to `index.html` for app routes. [api/presence.js](client/api/presence.js) serves the online lobby at `/api/presence` as a serverless function. Its memory resets on cold starts, but hosts check in every 4 seconds, so the lobby refills almost immediately. No environment variables are needed.
 
 ## 15. Limits
 
