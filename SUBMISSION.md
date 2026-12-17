@@ -2,6 +2,9 @@
 
 **Win a card. Reveal its rarity. Fight with it, or sell it.**
 
+- Live game: https://avaxgods-iota.vercel.app/
+- Source: https://github.com/dadiengalfred/avax-gods-solana
+
 A real-time card battler where every collectible is won in combat, rarity is decided by MagicBlock VRF, and rarity has real value in the next fight. That gives the market a reason to exist.
 
 ## The loop

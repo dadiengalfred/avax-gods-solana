@@ -2,6 +2,10 @@
 
 **Win a card. Reveal its rarity. Fight with it, or sell it.**
 
+### ▶ Play now: [avaxgods-iota.vercel.app](https://avaxgods-iota.vercel.app/)
+
+Needs a Solana wallet (Phantom, Solflare or Backpack) set to **devnet**, plus test SOL from [faucet.solana.com](https://faucet.solana.com).
+
 Avax Gods is a real-time card battler on Solana devnet built with the MagicBlock stack. You beat the computer on an Ephemeral Rollup with zero fees and no wallet pop-ups. MagicBlock VRF reveals your victory card's rarity. That rarity has a measurable value: equip the card and your win rate goes up, or list it in the Victory Market and earn SOL. Every sale pays a royalty to the player who originally won the card.
 
 [![Program on devnet](https://img.shields.io/badge/devnet-program%20live-14F195?logo=solana)](https://explorer.solana.com/address/7ikpaNADxnUhvxC39ty9pDwfHpLfgxBvMzkis4yDF1zf?cluster=devnet)
