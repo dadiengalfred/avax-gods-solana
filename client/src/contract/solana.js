@@ -1,0 +1,538 @@
+import {
+  address,
+  createSolanaRpc,
+  pipe,
+  createTransactionMessage,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  appendTransactionMessageInstruction,
+  compileTransaction,
+  getTransactionEncoder,
+  getBase64Decoder,
+  getBase64Encoder,
+  getBase58Decoder,
+  getAddressEncoder,
+  getProgramDerivedAddress,
+  getU64Decoder,
+  getU64Encoder,
+  getU32Encoder,
+  getU32Decoder,
+  getStructDecoder,
+  getAddressDecoder,
+  getArrayDecoder,
+  getU8Decoder,
+  addDecoderSizePrefix,
+  getUtf8Decoder,
+  generateKeyPairSigner,
+  createKeyPairSignerFromPrivateKeyBytes,
+  signTransaction,
+  AccountRole,
+} from '@solana/kit';
+import {
+  TOKEN_PROGRAM_ADDRESS,
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  findAssociatedTokenPda,
+} from '@solana-program/token';
+import { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
+
+export const programAddress = address('7ikpaNADxnUhvxC39ty9pDwfHpLfgxBvMzkis4yDF1zf');
+const localUrl = 'http://127.0.0.1:8899';
+const bytes = (s) => new TextEncoder().encode(s);
+const key = (a) => getAddressEncoder().encode(a);
+const u32 = (n) => getU32Encoder().encode(n);
+const pub = getAddressDecoder(),
+  byte = getU8Decoder(),
+  num = getU32Decoder(),
+  str = addDecoderSizePrefix(getUtf8Decoder(), num);
+const playerLayout = getStructDecoder([
+  ['playerAddress', pub],
+  ['battle', pub],
+  ['mint', pub],
+  ['count', num],
+  ['health', byte],
+  ['mana', num],
+  ['att', byte],
+  ['kind', byte],
+  ['playerName', str],
+  ['cardName', str],
+]);
+const pair = (item) => getArrayDecoder(item, { size: 2 });
+const soloLayout = getStructDecoder([
+  ['owner', pub],
+  ['nonce', num],
+  ['round', num],
+  ['status', byte],
+  ['health', pair(byte)],
+  ['mana', pair(num)],
+  ['attack', pair(byte)],
+  ['last', byte],
+  ['session', pub],
+  ['relic', pub],
+  ['bonus', byte],
+]);
+const relicLayout = getStructDecoder([
+  ['owner', pub],
+  ['origin', pub],
+  ['edition', num],
+  ['art', byte],
+  ['rarity', byte],
+  ['ask', getU64Decoder()],
+  ['sales', num],
+  ['lastPrice', getU64Decoder()],
+]);
+const battleLayout = getStructDecoder([
+  ['players', getArrayDecoder(pub, { size: 2 })],
+  ['winner', pub],
+  ['battleStatus', byte],
+  ['moves', getArrayDecoder(byte, { size: 2 })],
+  ['round', num],
+  ['name', str],
+]);
+const pda = async (...seeds) => (await getProgramDerivedAddress({ programAddress, seeds }))[0];
+const playerKey = (owner) => pda('player', key(owner));
+const battleKey = (name) => pda('battle', name);
+const discriminator = async (name) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(name))).slice(0, 8);
+const writable = (address) => ({ address, role: AccountRole.WRITABLE });
+const readonly = (address) => ({ address, role: AccountRole.READONLY });
+const delegation = address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
+const magic = address('Magic11111111111111111111111111111111111111');
+const commit = [readonly(magic), writable(address('MagicContext1111111111111111111111111111111'))];
+const acl = address('ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1');
+const eu = createSolanaRpc('https://devnet-eu.magicblock.app');
+const teeUrl = 'https://devnet-tee.magicblock.app';
+const derive = async (programAddress, ...seeds) =>
+  (await getProgramDerivedAddress({ programAddress, seeds }))[0];
+const ringLayout = getStructDecoder([
+  ['battle', pub],
+  ['players', pair(pub)],
+  ['health', pair(byte)],
+  ['mana', pair(num)],
+  ['attack', pair(byte)],
+  ['moves', pair(byte)],
+  ['round', num],
+  ['winner', byte],
+  ['sealed', byte],
+]);
+async function delegateKeys(target) {
+  return [
+    writable(await pda('buffer', key(target))),
+    writable(await derive(delegation, 'delegation', key(target))),
+    writable(await derive(delegation, 'delegation-metadata', key(target))),
+    writable(target),
+    readonly(programAddress),
+    readonly(delegation),
+    readonly(SYSTEM_PROGRAM_ADDRESS),
+  ];
+}
+// One throwaway key per match signs rollup turns, so play needs no wallet pop-ups.
+// It holds no SOL and the program only accepts it for this player's current match.
+const sessions = new Map();
+async function sessionFor(owner, fresh) {
+  const slot = 'avax-gods-session:' + owner;
+  const store = globalThis.localStorage;
+  let seed = !fresh && (sessions.get(slot) || store?.getItem(slot));
+  if (!seed) {
+    seed = getBase64Decoder().decode(crypto.getRandomValues(new Uint8Array(32)));
+    store?.setItem(slot, seed);
+  }
+  sessions.set(slot, seed);
+  return createKeyPairSignerFromPrivateKeyBytes(getBase64Encoder().encode(seed));
+}
+async function read(rpc, id) {
+  return (await rpc.getAccountInfo(id, { encoding: 'base64', commitment: 'confirmed' }).send()).value;
+}
+async function privateKeys(b) {
+  return [await pda('ring', key(b.pubkey)), await pda('veil', key(b.pubkey))];
+}
+async function authenticate(wallet, account) {
+  const feature = wallet.features['solana:signMessage'];
+  if (!feature) throw Error('Private play requires a wallet with message signing.');
+  const { challenge } = await (await fetch(teeUrl + '/auth/challenge?pubkey=' + account.address)).json();
+  if (typeof challenge !== 'string' || !challenge.length) throw Error('TEE challenge unavailable.');
+  const [signed] = await feature.signMessage({ account, message: bytes(challenge) });
+  const { token } = await (
+    await fetch(teeUrl + '/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pubkey: account.address,
+        challenge,
+        signature: getBase58Decoder().decode(signed.signature),
+      }),
+    })
+  ).json();
+  if (!token) throw Error('TEE authentication failed.');
+  return createSolanaRpc(teeUrl + '?token=' + encodeURIComponent(token));
+}
+function encodeName(name) {
+  if (!/^[A-Za-z0-9]{1,32}$/.test(name)) throw Error('Use 1–32 letters or digits.');
+  return [...u32(name.length), ...bytes(name)];
+}
+async function confirm(rpc, sig, fast = false) {
+  // Rollup blocks land in tens of milliseconds, so poll them much faster than Solana.
+  for (let i = 0; i < (fast ? 400 : 120); i++) {
+    await new Promise((r) => setTimeout(r, fast ? 60 : 500));
+    const {
+      value: [s],
+    } = await rpc.getSignatureStatuses([sig]).send();
+    if (s?.err) throw Error('Transaction failed. Check the current battle and retry.');
+    if ((fast && s) || ['confirmed', 'finalized'].includes(s?.confirmationStatus)) return;
+  }
+  throw Error('Confirmation timed out. Check the battle before retrying.');
+}
+
+export async function localPlayer(testSigner) {
+  const signer = testSigner ?? (await generateKeyPairSigner());
+  const rpc = createSolanaRpc(localUrl);
+  await confirm(rpc, await rpc.requestAirdrop(signer.address, 1000000000n).send());
+  return game(rpc, signer.address, 'local', async (tx) =>
+    getTransactionEncoder().encode(await signTransaction([signer.keyPair], tx)),
+  );
+}
+// Scripted devnet player for end-to-end tests. Never ship a funded key to the browser.
+export async function devnetSigner(signer) {
+  return game(createSolanaRpc('https://api.devnet.solana.com'), signer.address, 'devnet', async (tx) =>
+    getTransactionEncoder().encode(await signTransaction([signer.keyPair], tx)),
+  );
+}
+export async function connectWallet(wallet) {
+  const { accounts } = await wallet.features['standard:connect'].connect();
+  const account = accounts.find((a) => a.chains.includes('solana:devnet'));
+  if (!account) throw Error('Enable Solana devnet in your wallet.');
+  const rpc = createSolanaRpc('https://api.devnet.solana.com');
+  if (
+    !(
+      await rpc
+        .getAccountInfo(programAddress, { encoding: 'base64', dataSlice: { offset: 0, length: 0 } })
+        .send()
+    ).value?.executable
+  )
+    throw Error('The battle program has not been deployed to devnet yet.');
+  return game(
+    rpc,
+    address(account.address),
+    'devnet',
+    async (tx) => {
+      const [result] = await wallet.features['solana:signTransaction'].signTransaction({
+        account,
+        chain: 'solana:devnet',
+        transaction: getTransactionEncoder().encode(tx),
+      });
+      return result.signedTransaction;
+    },
+    () => authenticate(wallet, account),
+  );
+}
+
+function game(rpc, owner, network, sign, login) {
+  let tee;
+  let busy = false;
+  async function ix(name, accounts, args = [], signer = owner) {
+    return {
+      programAddress,
+      accounts: [{ address: signer, role: AccountRole.WRITABLE_SIGNER }, ...accounts],
+      data: Uint8Array.from([...(await discriminator('global:' + name)), ...args]),
+    };
+  }
+  async function send(name, accounts, args = [], endpoint = rpc, session) {
+    return submit([await ix(name, accounts, args, session?.address)], endpoint, session, name);
+  }
+  async function submit(ixs, endpoint = rpc, session, name) {
+    if (busy) throw Error('Wait for the previous transaction.');
+    busy = true;
+    try {
+      if (network === 'devnet' && name === 'mint_card') {
+        const { value: balance } = await rpc.getBalance(owner, { commitment: 'confirmed' }).send();
+        if (!balance) throw Error('Your wallet needs devnet SOL. Use Get test SOL, then register again.');
+      }
+      const { value } = await endpoint.getLatestBlockhash({ commitment: 'confirmed' }).send();
+      const message = ixs.reduce(
+        (m, i) => appendTransactionMessageInstruction(i, m),
+        pipe(
+          createTransactionMessage({ version: 0 }),
+          (m) => setTransactionMessageFeePayer(session?.address ?? owner, m),
+          (m) => setTransactionMessageLifetimeUsingBlockhash(value, m),
+        ),
+      );
+      const compiled = compileTransaction(message);
+      const signed = session
+        ? getTransactionEncoder().encode(await signTransaction([session.keyPair], compiled))
+        : await sign(compiled);
+      const sig = await endpoint
+        .sendTransaction(getBase64Decoder().decode(signed), {
+          encoding: 'base64',
+          preflightCommitment: 'confirmed',
+        })
+        .send();
+      await confirm(endpoint, sig, endpoint !== rpc);
+      return sig;
+    } finally {
+      busy = false;
+    }
+  }
+  async function list(type, layout) {
+    const tag = getBase58Decoder().decode(await discriminator('account:' + type));
+    const rows = await rpc
+      .getProgramAccounts(programAddress, {
+        commitment: 'confirmed',
+        encoding: 'base64',
+        filters: [{ memcmp: { offset: 0n, encoding: 'base58', bytes: tag } }],
+      })
+      .send();
+    return rows.map(({ pubkey, account }) => ({
+      pubkey,
+      ...layout.decode(getBase64Encoder().encode(account.data[0]), 8),
+    }));
+  }
+  async function snapshot() {
+    const battles = await list('Battle', battleLayout);
+    const activeBattle = battles.find((b) => b.battleStatus !== 2 && b.players.includes(owner));
+    const owners = activeBattle?.battleStatus === 1 ? activeBattle.players : [owner];
+    const { value } = await rpc
+      .getMultipleAccounts([...(await Promise.all(owners.map(playerKey))), await pda('duel', key(owner))], {
+        commitment: 'confirmed',
+        encoding: 'base64',
+      })
+      .send();
+    const id = await pda('duel', key(owner));
+    const delegated = value.at(-1)?.owner === delegation;
+    const account = delegated ? await read(eu, id) : value.at(-1);
+    // Normal for a few seconds while the rollup hands the match back to Solana.
+    if (delegated && account?.owner !== programAddress)
+      throw Object.assign(Error('Waiting for MagicBlock to sync this match…'), { quiet: true });
+    const match =
+      account?.owner === programAddress
+        ? soloLayout.decode(getBase64Encoder().encode(account.data[0]), 8)
+        : null;
+    const players = value
+      .slice(0, -1)
+      .filter(Boolean)
+      .map((a) => {
+        if (a.owner !== programAddress) throw Error('Invalid player account');
+        const p = playerLayout.decode(getBase64Encoder().encode(a.data[0]), 8);
+        return { ...p, def: 10 - p.att };
+      });
+    if (activeBattle?.battleStatus === 3) {
+      const b = activeBattle;
+      b.privateMode = true;
+      b.battleStatus = 1;
+      const [ring, veil] = await privateKeys(b);
+      const base = await read(rpc, ring);
+      const delegated = base?.owner === delegation;
+      // Keep the base-layer forfeit path accessible even if the TEE session expires.
+      const data = delegated
+        ? tee
+          ? await read(tee, ring).catch(() => {
+              tee = null;
+              return null;
+            })
+          : null
+        : base;
+      const state =
+        data?.owner === programAddress ? ringLayout.decode(getBase64Encoder().encode(data.data[0]), 8) : null;
+      if (state) {
+        b.moves = state.moves;
+        b.round = state.round;
+        players.forEach((p, i) =>
+          Object.assign(p, {
+            health: state.health[i],
+            mana: state.mana[i],
+            att: state.attack[i],
+            def: 10 - state.attack[i],
+          }),
+        );
+      }
+      b.step = !tee
+        ? 'Authenticate TEE'
+        : !state
+          ? 'Syncing private arena…'
+          : state.winner
+            ? delegated
+              ? 'Commit result'
+              : 'Finish battle'
+            : !delegated
+              ? 'Delegate scoreboard'
+              : (await read(rpc, veil))?.owner !== delegation
+                ? 'Delegate moves'
+                : !state.sealed
+                  ? 'Seal moves'
+                  : null;
+    }
+    if (activeBattle?.battleStatus === 1 && !activeBattle.privateMode) activeBattle.authenticated = !!tee;
+    if (match) match.delegated = delegated;
+    return { match, players, battles, pendingBattles: battles.filter((b) => !b.battleStatus), activeBattle };
+  }
+  async function seats(b) {
+    return [
+      writable(await battleKey(b.name)),
+      ...(await Promise.all(b.players.map(async (p) => writable(await playerKey(p))))),
+    ];
+  }
+  async function lobby(name) {
+    return [writable(await playerKey(owner)), writable(await battleKey(name))];
+  }
+  return {
+    owner,
+    network,
+    snapshot,
+    async returnSolo() {
+      const session = await sessionFor(owner);
+      return send('return_solo', [writable(await pda('duel', key(owner))), ...commit], [], eu, session);
+    },
+    async privateStep(b) {
+      const [ring, veil] = await privateKeys(b);
+      if (!tee) {
+        tee = await login();
+        return;
+      }
+      if (!b.privateMode)
+        return send('open_ring', [
+          ...(await seats(b)),
+          writable(ring),
+          writable(veil),
+          readonly(SYSTEM_PROGRAM_ADDRESS),
+        ]);
+      if (b.step === 'Finish battle') return send('finish_ring', [...(await seats(b)), readonly(ring)]);
+      if (b.step === 'Commit result')
+        return send('return_ring', [writable(ring), writable(veil), ...commit], [], tee);
+      if (b.step === 'Seal moves')
+        return send(
+          'seal',
+          [
+            writable(ring),
+            writable(veil),
+            writable(await derive(acl, 'permission:', key(veil))),
+            writable(address('MagicVau1t999999999999999999999999999999999')),
+            readonly(magic),
+            readonly(acl),
+          ],
+          [],
+          tee,
+        );
+      const hidden = b.step === 'Delegate moves';
+      if (hidden || b.step === 'Delegate scoreboard')
+        return send(
+          'delegate_ring',
+          [readonly(b.pubkey), ...(await delegateKeys(hidden ? veil : ring))],
+          [Number(hidden)],
+        );
+    },
+    async hidden(b, choice) {
+      if (!tee || b.step) throw Error('Complete private setup first.');
+      return send(
+        'hidden_turn',
+        [...(await privateKeys(b)).map(writable), readonly(magic)],
+        [choice, ...u32(b.round)],
+        tee,
+      );
+    },
+    // One wallet signature opens the match and hands it to the MagicBlock rollup.
+    async startSolo(nonce = 0, relic = null) {
+      const id = await pda('duel', key(owner));
+      const session = await sessionFor(owner, true);
+      const start = await ix(
+        'start_solo',
+        [
+          writable(await playerKey(owner)),
+          writable(id),
+          // Anchor reads the program id as "no card equipped".
+          readonly(relic ?? programAddress),
+          readonly(SYSTEM_PROGRAM_ADDRESS),
+        ],
+        [...u32(nonce), ...key(session.address)],
+      );
+      if (network !== 'devnet') return submit([start]);
+      return submit([start, await ix('delegate_solo', await delegateKeys(id))]);
+    },
+    async turn(s, choice) {
+      const id = await pda('duel', key(owner));
+      const args = [...u32(s.nonce), ...u32(s.round), choice];
+      if (s.delegated) {
+        const session = await sessionFor(owner);
+        // A key from another browser cannot sign. Fall back to the wallet.
+        const mine = session.address === s.session ? session : undefined;
+        if (!mine && globalThis.process?.env?.REQUIRE_SESSION) throw Error('Session key missing');
+        return send('fast_turn', [writable(id), ...commit], args, eu, mine);
+      }
+      return send('solo_turn', [writable(id)], args);
+    },
+    async claim(s) {
+      const id = await pda('duel', key(owner));
+      return send('claim_relic', [
+        writable(id),
+        writable(await pda('relic', key(id), u32(s.nonce))),
+        writable(address('Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh')),
+        readonly(SYSTEM_PROGRAM_ADDRESS),
+        readonly(await pda('identity')),
+        readonly(address('Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz')),
+        readonly(address('SysvarS1otHashes111111111111111111111111111')),
+      ]);
+    },
+    async market() {
+      return list('Relic', relicLayout);
+    },
+    async players() {
+      return list('Player', playerLayout);
+    },
+    async vault() {
+      const id = await pda('vault');
+      const [{ value }, rent] = await Promise.all([
+        rpc.getBalance(id, { commitment: 'confirmed' }).send(),
+        rpc.getMinimumBalanceForRentExemption(0n).send(),
+      ]);
+      return { address: id, lamports: value, rent };
+    },
+    async listCard(card, price) {
+      return send('list_relic', [writable(card.pubkey)], getU64Encoder().encode(price));
+    },
+    async buy(card) {
+      return send(
+        'buy_relic',
+        [
+          writable(card.pubkey),
+          writable(card.owner),
+          writable(card.origin),
+          writable(await pda('vault')),
+          readonly(SYSTEM_PROGRAM_ADDRESS),
+        ],
+        getU64Encoder().encode(card.ask),
+      );
+    },
+    async mintCard(name, index = 0) {
+      const encoded = encodeName(name);
+      const mint = await pda('card', key(owner), u32(index));
+      const [ata] = await findAssociatedTokenPda({ mint, owner, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+      return send(
+        'mint_card',
+        [
+          writable(await playerKey(owner)),
+          writable(mint),
+          writable(ata),
+          readonly(TOKEN_PROGRAM_ADDRESS),
+          readonly(ASSOCIATED_TOKEN_PROGRAM_ADDRESS),
+          readonly(SYSTEM_PROGRAM_ADDRESS),
+        ],
+        [...u32(index), ...encoded],
+      );
+    },
+    async createBattle(name) {
+      const encoded = encodeName(name);
+      return send('create_battle', [...(await lobby(name)), readonly(SYSTEM_PROGRAM_ADDRESS)], encoded);
+    },
+    async joinBattle(name) {
+      return send('join_battle', await lobby(name));
+    },
+    async cancelBattle(name) {
+      return send('cancel_battle', await lobby(name));
+    },
+    async play(b, choice) {
+      if (b.privateMode) return this.hidden(b, choice);
+      return send('play', await seats(b), [choice, ...u32(b.round)]);
+    },
+    async quitBattle(b) {
+      if (b.privateMode) return send('forfeit_private', await seats(b));
+      return send('quit_battle', await seats(b));
+    },
+  };
+}

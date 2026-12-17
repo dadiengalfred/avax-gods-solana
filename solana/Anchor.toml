@@ -1,0 +1,7 @@
+[programs.localnet]
+avax_gods = "7ikpaNADxnUhvxC39ty9pDwfHpLfgxBvMzkis4yDF1zf"
+[programs.devnet]
+avax_gods = "7ikpaNADxnUhvxC39ty9pDwfHpLfgxBvMzkis4yDF1zf"
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
