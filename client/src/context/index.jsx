@@ -14,7 +14,8 @@ export function GlobalContextProvider({ children }) {
   const [gameData, setGameData] = useState(empty);
   const [showAlert, setShowAlert] = useState({ status: false });
   const [loadedContract, setLoadedContract] = useState(null);
-  const [dismissed, dismiss] = useState(0);
+  // Finished computer match the player closed, per wallet, so a reload does not reopen it.
+  const [closed, setClosed] = useState({});
   // Card the player carries into computer battles. Stored per browser.
   const [equipped, setEquipped] = useState(() => localStorage.getItem('avax-gods-equip') || '');
   function equip(id) {
@@ -22,6 +23,16 @@ export function GlobalContextProvider({ children }) {
     setEquipped(id || '');
   }
   const walletAddress = contract?.owner;
+  const closedKey = 'avax-gods-dismissed:' + walletAddress;
+  const dismissed = walletAddress
+    ? closed[walletAddress] ?? (Number(localStorage.getItem(closedKey)) || 0)
+    : 0;
+  function dismiss(nonce) {
+    if (!walletAddress) return;
+    setClosed((c) => ({ ...c, [walletAddress]: nonce }));
+    if (nonce) localStorage.setItem(closedKey, String(nonce));
+    else localStorage.removeItem(closedKey);
+  }
   const player1Ref = useRef(),
     player2Ref = useRef();
   const navigate = useNavigate();
