@@ -1,12 +1,10 @@
 import React from 'react';
 
-import styles from '../styles';
-
-const CustomButton = ({ title, handleClick, restStyles, disabled }) => (
+const CustomButton = ({ title, handleClick, restStyles = '', disabled, secondary }) => (
   <button
     type="button"
     disabled={disabled}
-    className={`${styles.btn} disabled:opacity-50 ${restStyles}`}
+    className={`${secondary ? 'btn-secondary' : 'btn-primary'} w-fit ${restStyles}`}
     onClick={handleClick}
   >
     {title}

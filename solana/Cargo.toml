@@ -1,5 +1,5 @@
 [workspace]
-members=["programs/avax_gods"]
+members=["programs/rift_relics"]
 resolver="2"
 [profile.release]
 overflow-checks=true

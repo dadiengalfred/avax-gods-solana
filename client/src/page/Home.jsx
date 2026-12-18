@@ -20,23 +20,23 @@ const Home = () => {
   };
   return (
     <>
-      <p className="text-siteWhite font-rajdhani mt-2 mb-6">
+      <p className="text-ink-2 mb-6 max-w-[52ch]">
         {contract?.network === 'local'
-          ? 'Local practice · Temporary player. No tradable rewards.'
-          : 'Connect a devnet wallet to battle the computer and collect tradable cards. Test SOL covers network fees and account rent.'}
+          ? 'Local practice with a temporary player. No tradable rewards.'
+          : 'Connect a devnet wallet, beat the computer and keep the card you win. Test SOL covers fees and rent.'}
       </p>
       {!contract ? (
         <Connect />
       ) : checkingPlayer ? (
-        <p role="status" className="text-white">
+        <p role="status" className="text-ink">
           Checking player account…
         </p>
       ) : (
         <div className="flex flex-col">
           {contract.network === 'devnet' && (
-            <p className="text-white font-rajdhani mb-3">
-              Devnet · {contract.owner.slice(0, 5)}…{contract.owner.slice(-5)} ·{' '}
-              <a className="underline" href="https://faucet.solana.com/" target="_blank" rel="noreferrer">
+            <p className="text-ink-2 mb-3">
+              Devnet wallet {contract.owner.slice(0, 5)}…{contract.owner.slice(-5)}.{' '}
+              <a className="link" href="https://faucet.solana.com/" target="_blank" rel="noreferrer">
                 Get test SOL
               </a>
             </p>
@@ -63,7 +63,7 @@ const Home = () => {
 export default PageHOC(
   Home,
   <>
-    Welcome to Avax Gods <br /> a Solana NFT Card Game
+    Fight. Reveal. <br /> Trade the Rift.
   </>,
-  <>Win a card. Reveal its rarity. Set your price.</>,
+  <>Beat the computer, reveal what you won, then fight with it or sell it.</>,
 );

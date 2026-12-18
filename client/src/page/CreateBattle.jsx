@@ -10,15 +10,15 @@ const CreateBattle = () => {
   const navigate = useNavigate();
   if (gameData.activeBattle?.battleStatus === 0) return <GameLoad />;
   return (
-    <div className="flex flex-col items-start gap-3 font-rajdhani text-siteWhite">
+    <div className="flex flex-col items-start gap-3 text-ink-2 max-w-[52ch]">
       <CustomButton
         disabled={!contract}
         title={
           unclaimed
             ? 'Reveal saved victory card'
             : local
-              ? 'Play vs Computer · Practice'
-              : 'Play vs Computer · Devnet'
+              ? 'Play vs Computer, practice'
+              : 'Play vs Computer'
         }
         handleClick={startSolo}
       />
@@ -30,15 +30,16 @@ const CreateBattle = () => {
             : 'One signature starts the match on a MagicBlock Ephemeral Rollup. Every turn after that is free and needs no wallet pop-up. Win to unlock a tradable card.'}
       </p>
       {!local && (
-        <p className="text-yellow-300">
-          {equipped ? 'Card equipped · bonus HP applies at the start of the match' : 'No card equipped · equip one in the market for bonus HP'}
+        <p className="text-ink font-medium">
+          {equipped ? 'Card equipped. Its bonus HP applies when the match starts.' : 'No card equipped. Equip one in the market for bonus HP.'}
         </p>
       )}
-      <button className="text-white underline mb-3" onClick={() => navigate('/market')}>
-        Victory market · My cards · Equip
+      <button className="link text-ink mb-3" onClick={() => navigate('/market')}>
+        Victory market: your cards and equipment
       </button>
       <CustomButton
-        title={contract?.network === 'local' ? 'Play Multiplayer' : 'Play Online'}
+        secondary
+        title={contract?.network === 'local' ? 'Play multiplayer' : 'Play online'}
         handleClick={() => navigate('/join-battle')}
       />
       <p>

@@ -28,6 +28,7 @@ import {
   signTransaction,
   AccountRole,
 } from '@solana/kit';
+import { createRpc, DEVNET_RPC, isTransient } from './rpc.js';
 import {
   TOKEN_PROGRAM_ADDRESS,
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
@@ -99,7 +100,7 @@ const delegation = address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
 const magic = address('Magic11111111111111111111111111111111111111');
 const commit = [readonly(magic), writable(address('MagicContext1111111111111111111111111111111'))];
 const acl = address('ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1');
-const eu = createSolanaRpc('https://devnet-eu.magicblock.app');
+const eu = createRpc('https://devnet-eu.magicblock.app');
 const teeUrl = 'https://devnet-tee.magicblock.app';
 const derive = async (programAddress, ...seeds) =>
   (await getProgramDerivedAddress({ programAddress, seeds }))[0];
@@ -129,7 +130,7 @@ async function delegateKeys(target) {
 // It holds no SOL and the program only accepts it for this player's current match.
 const sessions = new Map();
 async function sessionFor(owner, fresh) {
-  const slot = 'avax-gods-session:' + owner;
+  const slot = 'rift-relics-session:' + owner;
   const store = globalThis.localStorage;
   let seed = !fresh && (sessions.get(slot) || store?.getItem(slot));
   if (!seed) {
@@ -163,7 +164,7 @@ async function authenticate(wallet, account) {
     })
   ).json();
   if (!token) throw Error('TEE authentication failed.');
-  return createSolanaRpc(teeUrl + '?token=' + encodeURIComponent(token));
+  return createRpc(teeUrl + '?token=' + encodeURIComponent(token));
 }
 function encodeName(name) {
   if (!/^[A-Za-z0-9]{1,32}$/.test(name)) throw Error('Use 1–32 letters or digits.');
@@ -192,7 +193,7 @@ export async function localPlayer(testSigner) {
 }
 // Scripted devnet player for end-to-end tests. Never ship a funded key to the browser.
 export async function devnetSigner(signer) {
-  return game(createSolanaRpc('https://api.devnet.solana.com'), signer.address, 'devnet', async (tx) =>
+  return game(createRpc(DEVNET_RPC), signer.address, 'devnet', async (tx) =>
     getTransactionEncoder().encode(await signTransaction([signer.keyPair], tx)),
   );
 }
@@ -200,7 +201,7 @@ export async function connectWallet(wallet) {
   const { accounts } = await wallet.features['standard:connect'].connect();
   const account = accounts.find((a) => a.chains.includes('solana:devnet'));
   if (!account) throw Error('Enable Solana devnet in your wallet.');
-  const rpc = createSolanaRpc('https://api.devnet.solana.com');
+  const rpc = createRpc(DEVNET_RPC);
   if (
     !(
       await rpc
@@ -266,24 +267,46 @@ function game(rpc, owner, network, sign, login) {
         })
         .send();
       await confirm(endpoint, sig, endpoint !== rpc);
+      lists.clear();
       return sig;
     } finally {
       busy = false;
     }
   }
+  // getProgramAccounts is heavily rate-limited on public devnet, so each list is cached
+  // briefly, refreshed after every transaction we send, and served stale if a refresh fails.
+  const lists = new Map();
+  const LIST_TTL = 5000;
   async function list(type, layout) {
-    const tag = getBase58Decoder().decode(await discriminator('account:' + type));
-    const rows = await rpc
-      .getProgramAccounts(programAddress, {
-        commitment: 'confirmed',
-        encoding: 'base64',
-        filters: [{ memcmp: { offset: 0n, encoding: 'base58', bytes: tag } }],
-      })
-      .send();
-    return rows.map(({ pubkey, account }) => ({
-      pubkey,
-      ...layout.decode(getBase64Encoder().encode(account.data[0]), 8),
-    }));
+    const hit = lists.get(type);
+    if (hit && (hit.pending || Date.now() - hit.at < LIST_TTL)) return hit.pending ?? hit.rows;
+    const pending = (async () => {
+      const tag = getBase58Decoder().decode(await discriminator('account:' + type));
+      const rows = await rpc
+        .getProgramAccounts(programAddress, {
+          commitment: 'confirmed',
+          encoding: 'base64',
+          filters: [{ memcmp: { offset: 0n, encoding: 'base58', bytes: tag } }],
+        })
+        .send();
+      return rows.map(({ pubkey, account }) => ({
+        pubkey,
+        ...layout.decode(getBase64Encoder().encode(account.data[0]), 8),
+      }));
+    })();
+    lists.set(type, { ...hit, pending });
+    try {
+      const rows = await pending;
+      lists.set(type, { rows, at: Date.now() });
+      return rows;
+    } catch (e) {
+      if (hit?.rows && isTransient(e)) {
+        lists.set(type, { rows: hit.rows, at: Date.now() - LIST_TTL / 2 });
+        return hit.rows;
+      }
+      lists.delete(type);
+      throw e;
+    }
   }
   async function snapshot() {
     const battles = await list('Battle', battleLayout);

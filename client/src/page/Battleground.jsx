@@ -28,7 +28,7 @@ const Battleground = () => {
 
       <h1 className={`${styles.headText} text-center`}>
         Choose your
-        <span className="text-siteViolet"> Battle </span>
+        <span className="text-ember-deep"> Battle </span>
         Ground
       </h1>
 
@@ -39,7 +39,7 @@ const Battleground = () => {
             className={`${styles.flexCenter} ${styles.battleGroundCard}`}
             onClick={() => handleBattleChoice(ground)}
           >
-            <img src={ground.image} alt="saiman" className={styles.battleGroundCardImg} />
+            <img src={ground.image} alt={ground.name} className={styles.battleGroundCardImg} />
 
             <div className="info absolute">
               <p className={styles.battleGroundCardText}>{ground.name}</p>

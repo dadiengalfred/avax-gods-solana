@@ -1,12 +1,12 @@
-# Avax Gods on Solana
+# Rift Relics
 
 **Win a card. Reveal its rarity. Fight with it, or sell it.**
 
-### ▶ Play now: [avaxgods-iota.vercel.app](https://avaxgods-iota.vercel.app/)
+### ▶ Play now: [rift-relics.vercel.app](https://rift-relics.vercel.app/)
 
 Needs a Solana wallet (Phantom, Solflare or Backpack) set to **devnet**, plus test SOL from [faucet.solana.com](https://faucet.solana.com).
 
-Avax Gods is a real-time card battler on Solana devnet built with the MagicBlock stack. You beat the computer on an Ephemeral Rollup with zero fees and no wallet pop-ups. MagicBlock VRF reveals your victory card's rarity. That rarity has a measurable value: equip the card and your win rate goes up, or list it in the Victory Market and earn SOL. Every sale pays a royalty to the player who originally won the card.
+Rift Relics is a real-time card battler on Solana devnet built with the MagicBlock stack. You beat the computer on an Ephemeral Rollup with zero fees and no wallet pop-ups. MagicBlock VRF reveals your victory card's rarity. That rarity has a measurable value: equip the card and your win rate goes up, or list it in the Victory Market and earn SOL. Every sale pays a royalty to the player who originally won the card.
 
 [![Program on devnet](https://img.shields.io/badge/devnet-program%20live-14F195?logo=solana)](https://explorer.solana.com/address/7ikpaNADxnUhvxC39ty9pDwfHpLfgxBvMzkis4yDF1zf?cluster=devnet)
 ![Anchor 1.0.1](https://img.shields.io/badge/Anchor-1.0.1-blue)
@@ -323,7 +323,7 @@ Prices are compared as integers scaled by $10^8$. First to 3 points wins. Rift s
 | `create_battle`, `join_battle`, `cancel_battle`, `play`, `quit_battle` | Solana | Public PvP |
 | `open_ring`, `delegate_ring`, `seal`, `hidden_turn`, `return_ring`, `finish_ring`, `forfeit_private` | Solana + TEE | Private PvP |
 
-Source: [lib.rs](solana/programs/avax_gods/src/lib.rs), [solo.rs](solana/programs/avax_gods/src/solo.rs), [private.rs](solana/programs/avax_gods/src/private.rs). Client: [solana.js](client/src/contract/solana.js).
+Source: [lib.rs](solana/programs/rift_relics/src/lib.rs), [solo.rs](solana/programs/rift_relics/src/solo.rs), [private.rs](solana/programs/rift_relics/src/private.rs). Client: [solana.js](client/src/contract/solana.js).
 
 ## 13. Verification
 
@@ -353,7 +353,7 @@ npm run dev
 cd solana
 cargo build-sbf --tools-version v1.52
 solana-test-validator --bind-address 127.0.0.1 --ledger target/ledger \
-  --bpf-program 7ikpaNADxnUhvxC39ty9pDwfHpLfgxBvMzkis4yDF1zf target/deploy/avax_gods.so
+  --bpf-program 7ikpaNADxnUhvxC39ty9pDwfHpLfgxBvMzkis4yDF1zf target/deploy/rift_relics.so
 ```
 
 ```sh
@@ -373,7 +373,7 @@ export PATH="$T/rust/bin:$T/llvm/bin:$PATH" RUSTC="$T/rust/bin/rustc"
 export CC_sbpfv3_solana_solana="$T/llvm/bin/clang" AR_sbpfv3_solana_solana="$T/llvm/bin/llvm-ar"
 mkdir -p target/devnet
 cargo build --locked --release --target sbpfv3-solana-solana
-llvm-objcopy --strip-all target/sbpfv3-solana-solana/release/avax_gods.so target/devnet/avax_gods.so
+llvm-objcopy --strip-all target/sbpfv3-solana-solana/release/rift_relics.so target/devnet/rift_relics.so
 cd ../client && node deploy.devnet.mjs
 ```
 

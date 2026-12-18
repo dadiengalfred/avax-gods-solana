@@ -1,23 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useGlobalContext } from '../context';
-import { allCards } from '../assets';
+import { Card } from '../components';
 import { quote } from '../market';
+import { friendlyError } from '../contract/rpc';
 import styles from '../styles';
 
-const names =
-  'Ace Bakezori Black_Solus Calligrapher Chakri_Avatar Coalfist Desolator Dusk_Rigger Flamewreath Furiosa Geomancer Gore_Horn Heartseeker Jade_Monk Kaido_Expert Katara Ki_Beholder Kindling Lantern_Fox Mizuchi Orizuru Scarlet_Viper Storm_Kage Suzumebachi Tusk_Boar Twilight_Fox Void_Talon Whiplash Widowmaker Xho'.split(
-    ' ',
-  );
 const RARITY = ['', 'Common', 'Rare', 'Legendary'];
 const POWER = [0, 3, 6, 10];
-const TONE = ['', 'border-slate-400', 'border-sky-400', 'border-yellow-400 shadow-[0_0_24px_#facc15]'];
+const TONE = ['', 'text-ink', 'text-ink', 'text-ember-deep'];
 const sol = (n) => Number(n) / 1e9;
 const short = (a) => a.slice(0, 4) + '…' + a.slice(-4);
 
 export default function Market() {
   const { contract, equipped, equip } = useGlobalContext();
   const [rows, setRows] = useState([]);
+  // Hold the empty state until the first read lands, so a loading market never claims to be empty.
+  const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState(0);
   const [price, rate] = useState(null);
   const [vault, setVault] = useState(null);
@@ -39,7 +38,10 @@ export default function Market() {
       ]);
       if (stopped) return;
       warn(items.status === 'rejected');
-      if (items.value) setRows(items.value);
+      if (items.value) {
+        setRows(items.value);
+        setLoaded(true);
+      }
       if (fees.value) setVault(fees.value);
       if (who.value) setPeople(Object.fromEntries(who.value.map((p) => [p.playerAddress, p.playerName])));
       rate(tick.value?.price);
@@ -70,7 +72,7 @@ export default function Market() {
     }, {}),
   ).sort((a, b) => b.wins - a.wins || b.best - a.best);
   const cards = tab === 0 ? rows.filter((c) => c.owner === me) : listed.filter((c) => c.owner !== me);
-  const usd = (lamports) => (price ? ' · $' + (price * sol(lamports)).toFixed(2) : '');
+  const usd = (lamports) => (price ? ' ($' + (price * sol(lamports)).toFixed(2) + ')' : '');
   async function trade(fn, text) {
     lock(true);
     show('Awaiting confirmation…');
@@ -79,7 +81,7 @@ export default function Market() {
       show(text);
       setRows(await contract.market());
     } catch (e) {
-      show(e.message.slice(0, 160));
+      show(friendlyError(e).slice(0, 160));
     } finally {
       lock(false);
     }
@@ -93,25 +95,29 @@ export default function Market() {
     trade(() => contract.listCard(card, amount), 'Listed for ' + value + ' SOL');
   }
   const stat = (label, value) => (
-    <div className="rounded-lg bg-siteDimBlack px-4 py-3 min-w-[9rem]">
-      <p className="text-xs uppercase tracking-wider text-siteWhite">{label}</p>
-      <p className="text-2xl font-bold">{value}</p>
+    <div className="px-4 py-3 min-w-[9rem] border-l-[3px] border-ink">
+      <p className="text-sm text-ink-2">{label}</p>
+      <p className="figure text-3xl font-semibold text-ink">{loaded ? value : '—'}</p>
     </div>
   );
   return (
-    <main className="min-h-screen bg-siteblack text-white font-rajdhani p-6 sm:p-12">
-      <Link to="/create-battle">← Battle lobby</Link>
-      <h1 className="text-5xl font-bold mt-6">Victory market</h1>
-      <p className="my-3 text-siteWhite max-w-3xl">
+    <main
+      className="relative isolate bg-ash text-ink font-body px-6 sm:px-12 py-8 h-screen overflow-y-auto"
+    >
+      {/* The grain sits on the viewport, so it covers the page however far it scrolls. */}
+      <div aria-hidden="true" className="cast-grain fixed inset-0 -z-10 pointer-events-none" />
+      <Link to="/create-battle" className="link text-ink">← Battle lobby</Link>
+      <h1 className="font-display font-bold uppercase text-6xl leading-none mt-6 pt-4 border-t-[3px] border-ink">Victory Market</h1>
+      <p className="my-4 text-ink-2 max-w-3xl text-lg">
         Cards only come from beating the computer, and rarity comes from MagicBlock VRF. Equip a card to start
         battles with extra HP: Common +3, Rare +6, Legendary +10. Every sale sends 2.5% to the fee vault and 2.5% to
         the player who won the card, so champions earn on every resale.
       </p>
-      <p className="mb-4 text-sm text-siteWhite">
-        {contract.network === 'local' ? 'Local validator' : 'Solana devnet'} · Test SOL only ·{' '}
-        {price ? 'MagicBlock oracle SOL/USD $' + price.toFixed(3) : 'USD reference offline'}
+      <p className="mb-6 text-sm text-ink-2">
+        {contract.network === 'local' ? 'Local validator' : 'Solana devnet'}, test SOL only.{' '}
+        {price ? 'MagicBlock oracle prices SOL at $' + price.toFixed(3) + '.' : 'USD reference offline.'}
       </p>
-      <div className="flex flex-wrap gap-3 mb-6">
+      <div className="flex flex-wrap gap-x-6 gap-y-4 mb-6">
         {stat('Cards won', rows.length)}
         {stat('Listed', listed.length)}
         {stat('Sales', sales)}
@@ -120,25 +126,31 @@ export default function Market() {
       </div>
       {vault && contract.network === 'devnet' && (
         <a
-          className="underline text-sm"
+          className="link text-sm"
           target="_blank"
           rel="noreferrer"
           href={'https://explorer.solana.com/address/' + vault.address + '?cluster=devnet'}
         >
-          Fee vault {short(vault.address)} · {sol(vault.lamports).toFixed(4)} SOL ↗
+          Fee vault {short(vault.address)} holds {sol(vault.lamports).toFixed(4)} SOL ↗
         </a>
       )}
-      <div className="flex gap-4 my-4">
+      <div className="flex my-6 border-b-[3px] border-ink" role="tablist">
         {['My cards', 'For sale', 'Leaderboard'].map((label, i) => (
-          <button key={label} className={tab === i ? styles.btn : 'px-4 py-2'} onClick={() => setTab(i)}>
+          <button
+            key={label}
+            role="tab"
+            aria-selected={tab === i}
+            className={`font-display font-bold uppercase text-lg px-5 py-2 -mb-[3px] border-[3px] ${tab === i ? 'bg-plate border-ink border-b-plate' : 'border-transparent text-ink-2 hover:text-ink'}`}
+            onClick={() => setTab(i)}
+          >
             {label}
           </button>
         ))}
       </div>
-      <p role="status">{offline ? 'Market unavailable. Retrying…' : message}</p>
+      <p role="status" className="text-ink-2">{offline ? 'Market unavailable. Retrying…' : message}</p>
       {tab === 2 ? (
-        <table className="mt-4 w-full max-w-2xl text-left">
-          <thead className="text-siteWhite">
+        <table className="mt-4 w-full max-w-2xl text-left border-t-[3px] border-ink">
+          <thead className="text-ink-2 text-sm">
             <tr>
               <th className="py-2">#</th>
               <th>Champion</th>
@@ -148,7 +160,7 @@ export default function Market() {
           </thead>
           <tbody>
             {board.map((r, i) => (
-              <tr key={r.origin} className={r.origin === me ? 'text-yellow-300' : ''}>
+              <tr key={r.origin} className={`border-b border-ash-3 ${r.origin === me ? 'font-semibold text-ember-deep' : ''}`}>
                 <td className="py-1">{i + 1}</td>
                 <td>{people[r.origin] || short(r.origin)}</td>
                 <td>{r.wins}</td>
@@ -159,7 +171,7 @@ export default function Market() {
         </table>
       ) : (
         <>
-          {!cards.length && (
+          {loaded && !cards.length && (
             <p className="my-6">
               {tab === 0 ? 'Beat the computer and claim your first card.' : 'No other players have listed cards yet.'}
             </p>
@@ -167,35 +179,36 @@ export default function Market() {
           <div className="flex gap-5 flex-wrap mt-4">
             {cards.map((c) =>
               !c.rarity ? (
-                <article key={c.pubkey} className="w-64 rounded-xl border border-purple-500 p-5 text-center">
-                  <div className="text-5xl my-10 animate-pulse">✧</div>
-                  <h2 className="text-xl font-bold">Sealed victory card</h2>
-                  <p>Waiting for MagicBlock VRF</p>
-                  <p>Match #{c.edition}</p>
+                <article key={c.pubkey} className="w-64 bg-plate border-[3px] border-ink shadow-cast p-5">
+                  <div className="h-[232px] bg-ink flex items-center justify-center mb-4">
+                    <span className="font-display font-bold uppercase text-plate-ink text-2xl">Sealed</span>
+                  </div>
+                  <h2 className="font-display font-bold uppercase text-xl">Sealed victory card</h2>
+                  <p className="text-ink-2">Waiting for MagicBlock VRF</p>
+                  <p className="figure text-ink-2">Match {c.edition}</p>
                 </article>
               ) : (
-                <article key={c.pubkey} className={'w-64 rounded-xl border-2 p-4 bg-siteDimBlack ' + TONE[c.rarity]}>
-                  <div className="flex justify-between text-sm">
-                    <span className="font-bold text-purple-300">{RARITY[c.rarity]}</span>
+                <article key={c.pubkey} className="w-64 bg-plate border-[3px] border-ink shadow-cast p-4">
+                  <div className="flex justify-between items-baseline mb-3">
+                    <span className={'font-display font-bold uppercase text-xl ' + TONE[c.rarity]}>{RARITY[c.rarity]}</span>
                     <a
                       target="_blank"
                       rel="noreferrer"
-                      className="underline"
+                      className="link text-sm"
                       href={'https://explorer.solana.com/address/' + c.pubkey + '?cluster=devnet'}
                     >
                       History ↗
                     </a>
                   </div>
-                  <img src={allCards[c.art]} alt={names[c.art]} className="h-48 mx-auto" />
-                  <h2 className="font-bold text-xl">{names[c.art].replaceAll('_', ' ')}</h2>
-                  <p className="text-yellow-300">+{POWER[c.rarity]} HP when equipped</p>
-                  <p className="text-sm text-siteWhite">
-                    Won by {people[c.origin] || short(c.origin)} · Match #{c.edition}
+                  <Card art={c.art} compact restStyles="mx-auto mb-3 !shadow-none" />
+                  <p className="font-semibold">Adds {POWER[c.rarity]} HP when equipped</p>
+                  <p className="text-sm text-ink-2">
+                    Won by {people[c.origin] || short(c.origin)} in match {c.edition}
                   </p>
-                  <p className="text-sm text-siteWhite">
-                    {c.sales ? c.sales + (c.sales === 1 ? ' sale' : ' sales') + ' · Last ' + sol(c.lastPrice) + ' SOL' : 'Never sold'}
+                  <p className="text-sm text-ink-2">
+                    {c.sales ? c.sales + (c.sales === 1 ? ' sale, last at ' : ' sales, last at ') + sol(c.lastPrice) + ' SOL' : 'Never sold'}
                   </p>
-                  <p className="my-2">{c.ask ? sol(c.ask) + ' SOL' + usd(c.ask) : 'Unlisted'}</p>
+                  <p className="figure text-xl font-semibold my-3 pt-2 border-t border-ash-3">{c.ask ? sol(c.ask) + ' SOL' + usd(c.ask) : 'Unlisted'}</p>
                   {tab === 0 ? (
                     c.ask ? (
                       <button
@@ -208,14 +221,14 @@ export default function Market() {
                     ) : (
                       <>
                         <button
-                          className={'w-full mb-3 rounded py-2 font-bold ' + (equipped === c.pubkey ? 'bg-yellow-400 text-black' : 'border border-yellow-400')}
+                          className={'btn-secondary w-full mb-3 ' + (equipped === c.pubkey ? '!bg-ink !text-plate-ink' : '')}
                           onClick={() => equip(equipped === c.pubkey ? '' : c.pubkey)}
                         >
-                          {equipped === c.pubkey ? 'Equipped for battle ✓' : 'Equip for battle'}
+                          {equipped === c.pubkey ? 'Equipped' : 'Equip for battle'}
                         </button>
                         <input
                           aria-label="Listing price in SOL"
-                          className="p-2 text-black w-full mb-3 rounded"
+                          className="p-2 bg-ash-2 text-ink placeholder:text-ink-muted border-2 border-ink shadow-well w-full mb-3"
                           placeholder="Price in SOL"
                           inputMode="decimal"
                           value={input[c.pubkey] || ''}
@@ -233,12 +246,12 @@ export default function Market() {
                         className={styles.btn}
                         onClick={() => trade(() => contract.buy(c), 'Card added to your collection')}
                       >
-                        Buy · {sol(c.ask)} SOL
+                        Buy for {sol(c.ask)} SOL
                       </button>
-                      <p className="text-xs text-siteWhite mt-2">
+                      <p className="text-xs text-ink-2 mt-2">
                         {c.origin === c.owner
-                          ? 'Seller ' + sol(c.ask - c.ask / 40n) + ' · Vault ' + sol(c.ask / 40n)
-                          : 'Seller ' + sol(c.ask - c.ask / 20n) + ' · Royalty ' + sol(c.ask / 40n) + ' · Vault ' + sol(c.ask / 40n)}
+                          ? 'Seller gets ' + sol(c.ask - c.ask / 40n) + ', vault ' + sol(c.ask / 40n)
+                          : 'Seller gets ' + sol(c.ask - c.ask / 20n) + ', winner royalty ' + sol(c.ask / 40n) + ', vault ' + sol(c.ask / 40n)}
                       </p>
                     </>
                   )}

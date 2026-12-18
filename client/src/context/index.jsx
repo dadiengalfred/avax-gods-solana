@@ -2,13 +2,17 @@ import React, { createContext, useState, useContext, useEffect, useRef } from 'r
 import { useNavigate, useLocation } from 'react-router-dom';
 
 import { useLobby } from './useLobby';
+import { friendlyError, isTransient } from '../contract/rpc';
 
 const GlobalContext = createContext();
 export const useGlobalContext = () => useContext(GlobalContext);
 const empty = { players: [], pendingBattles: [], battles: [] };
 
 export function GlobalContextProvider({ children }) {
-  const [battleGround, setBattleGround] = useState(() => localStorage.getItem('battleground') || 'bg-astral');
+  const [battleGround, setBattleGround] = useState(() => {
+    const saved = localStorage.getItem('battleground');
+    return ['bg-void', 'bg-forge', 'bg-frost', 'bg-grove'].includes(saved) ? saved : 'bg-forge';
+  });
   const [battleName, setBattleName] = useState('');
   const [contract, setContract] = useState(null);
   const [gameData, setGameData] = useState(empty);
@@ -17,13 +21,13 @@ export function GlobalContextProvider({ children }) {
   // Finished computer match the player closed, per wallet, so a reload does not reopen it.
   const [closed, setClosed] = useState({});
   // Card the player carries into computer battles. Stored per browser.
-  const [equipped, setEquipped] = useState(() => localStorage.getItem('avax-gods-equip') || '');
+  const [equipped, setEquipped] = useState(() => localStorage.getItem('rift-relics-equip') || '');
   function equip(id) {
-    localStorage.setItem('avax-gods-equip', id || '');
+    localStorage.setItem('rift-relics-equip', id || '');
     setEquipped(id || '');
   }
   const walletAddress = contract?.owner;
-  const closedKey = 'avax-gods-dismissed:' + walletAddress;
+  const closedKey = 'rift-relics-dismissed:' + walletAddress;
   const dismissed = walletAddress
     ? closed[walletAddress] ?? (Number(localStorage.getItem(closedKey)) || 0)
     : 0;
@@ -95,7 +99,7 @@ export function GlobalContextProvider({ children }) {
     }
   }
   function setErrorMessage(error) {
-    const message = error?.message || String(error);
+    const message = friendlyError(error);
     setShowAlert({ status: true, type: 'failure', message: message.slice(0, 150) });
   }
   useEffect(() => {
@@ -131,7 +135,8 @@ export function GlobalContextProvider({ children }) {
         if (JSON.stringify(previous) !== JSON.stringify(next)) setGameData(next);
         previous = next;
       } catch (e) {
-        if (!stopped && !e.quiet) setErrorMessage(e);
+        // Background refreshes retry on the next tick, so devnet hiccups need no pop-up.
+        if (!stopped && !e.quiet && !isTransient(e)) setErrorMessage(e);
       }
       if (!stopped)
         timer = setTimeout(

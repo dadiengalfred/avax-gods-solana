@@ -5,15 +5,14 @@ import styles from '../styles';
 import { ActionButton, Alert, Card, GameInfo, PlayerInfo } from '../components';
 import { useGlobalContext } from '../context';
 import {
-  attack,
   attackSound,
-  defense,
   defenseSound,
   player01 as player01Icon,
   player02 as player02Icon,
 } from '../assets';
 
 import Arena from '../components/Arena';
+import { isTransient } from '../contract/rpc';
 import { playAudio } from '../utils/animation.js';
 
 const Battle = () => {
@@ -82,7 +81,8 @@ const Battle = () => {
       setLatency(Math.round(performance.now() - started));
       await new Promise((done) => setTimeout(done, 850));
     } catch (error) {
-      setErrorMessage(error);
+      // A rollup hiccup on the deciding turn clears on the next poll; only show real failures.
+      if (!(solo?.delegated && isTransient(error))) setErrorMessage(error);
     } finally {
       setThinking(false);
     }
@@ -105,42 +105,42 @@ const Battle = () => {
         {solo ? (
           <div
             hidden={!!solo.result}
-            className="text-white text-center font-rajdhani bg-black bg-opacity-60 rounded-lg py-2 px-3"
+            className="text-plate-ink text-center bg-ink/85 border-[3px] border-ink py-2 px-4 max-w-[420px]"
             aria-live="polite"
           >
-            <strong>
-              {solo.delegated ? '⚡ MagicBlock Ephemeral Rollup' : local ? 'Local practice' : 'Solana devnet'} ·
-              Round {solo.round + 1}
+            <strong className="font-display font-bold uppercase text-base">
+              {solo.delegated ? 'MagicBlock Ephemeral Rollup' : local ? 'Local practice' : 'Solana devnet'}, round{' '}
+              {solo.round + 1}
             </strong>
             {solo.delegated && (
-              <p className="text-xs text-purple-200">
-                Zero fees · No wallet pop-ups
-                {latency ? ' · Last turn confirmed in ' + latency + ' ms' : ''}
+              <p className="text-xs text-plate-ink/75">
+                No fees and no wallet pop-ups.
+                {latency ? ' Last turn confirmed in ' + latency + ' ms.' : ''}
               </p>
             )}
-            {solo.bonus > 0 && <p className="text-xs text-yellow-300">Equipped card · +{solo.bonus} HP</p>}
-            <p>{solo.summary || 'Attack costs 3 mana · Defend restores 3'}</p>
+            {solo.bonus > 0 && <p className="text-xs text-[#e8c547]">Equipped card adds {solo.bonus} HP.</p>}
+            <p className="text-sm">{solo.summary || 'Attack costs 3 mana. Defend restores 3.'}</p>
           </div>
         ) : (
-          <div className="rounded-xl bg-black bg-opacity-80 text-white p-3 text-center font-rajdhani">
+          <div className="bg-ink/85 border-[3px] border-ink text-plate-ink p-3 text-center">
             {battle.privateMode ? (
-              <strong>MagicBlock · {battle.step ? 'Private arena setup' : 'Private turns'}</strong>
+              <strong>MagicBlock {battle.step ? 'private arena setup' : 'private turns'}</strong>
             ) : (
-              <strong>Public battle · Solana</strong>
+              <strong>Public battle on Solana</strong>
             )}
             {contract.network === 'devnet' &&
               (battle.step || (!battle.privateMode && !battle.round && !battle.moves.some(Boolean))) && (
                 <div>
                   <button
                     disabled={pending || battle.step?.startsWith('Syncing')}
-                    className="text-purple-200 underline"
+                    className="link text-plate-ink"
                     onClick={() => run(() => contract.privateStep(battle))}
                   >
                     {pending
                       ? 'Confirming…'
                       : battle.step ||
                         (battle.authenticated
-                          ? 'Open private arena · rent + 0.002 test SOL'
+                          ? 'Open private arena (rent plus 0.002 test SOL)'
                           : 'Authenticate for private play')}
                   </button>
                 </div>
@@ -152,9 +152,8 @@ const Battle = () => {
           <ActionButton
             label="Attack"
             disabled={waiting}
-            imgUrl={attack}
             handleClick={() => makeAMove(1)}
-            restStyles="mr-2 hover:border-yellow-400"
+            restStyles="sm:mr-10 mr-4"
           />
 
           <Card card={player1} title={player1?.playerName} cardRef={player1Ref} restStyles="mt-3" />
@@ -162,9 +161,8 @@ const Battle = () => {
           <ActionButton
             label="Defend"
             disabled={waiting}
-            imgUrl={defense}
             handleClick={() => makeAMove(2)}
-            restStyles="ml-6 hover:border-red-600"
+            restStyles="sm:ml-10 ml-4"
           />
         </div>
       </div>
@@ -173,7 +171,7 @@ const Battle = () => {
 
       {solo?.status === 1 && (
         <button
-          className="absolute top-3 left-3 text-white bg-black bg-opacity-60 rounded-lg p-2 font-rajdhani"
+          className="btn-secondary absolute top-3 left-3 !py-1.5 !px-3 text-sm"
           onClick={leaveSolo}
         >
           Forfeit
@@ -181,13 +179,14 @@ const Battle = () => {
       )}
       {solo?.result && !thinking ? (
         <div
-          className="fixed inset-0 z-[9] bg-black bg-opacity-90 overflow-y-auto px-5 text-center flex flex-col gap-5 items-center justify-center font-rajdhani text-white"
+          className="fixed inset-0 z-[9] bg-ink/70 overflow-y-auto px-5 flex items-center justify-center"
           role="dialog"
           aria-label="Battle result"
         >
+          <div className="relative bg-ash cast-grain border-[3px] border-ink shadow-cast w-full max-w-[520px] p-8 sm:p-10 flex flex-col items-start gap-4 text-ink">
           <h1 className={styles.headText}>{solo.result}</h1>
-          <p>
-            Round {solo.round} · {solo.summary}
+          <p className="text-ink-2">
+            Round {solo.round}. {solo.summary}
           </p>
           {local && solo.status === 2 ? (
             <>
@@ -199,7 +198,7 @@ const Battle = () => {
             </>
           ) : settling ? (
             <>
-              <p className="animate-pulse">Committing the result from MagicBlock to Solana…</p>
+              <p className="text-ink-2">Committing the result from MagicBlock to Solana…</p>
               {stuck && (
                 <button className={styles.btn} disabled={pending} onClick={() => run(() => contract.returnSolo())}>
                   {pending ? 'Confirming…' : 'Commit result manually'}
@@ -208,7 +207,7 @@ const Battle = () => {
             </>
           ) : solo.status === 2 ? (
             <>
-              <p>One mystery card · Claim pays devnet rent, network and VRF fees.</p>
+              <p className="text-ink-2">You won one sealed card. Revealing it pays devnet rent, network and VRF fees.</p>
               <button
                 className={styles.btn}
                 disabled={pending}
@@ -216,7 +215,7 @@ const Battle = () => {
               >
                 {pending ? 'Requesting randomness…' : 'Reveal with MagicBlock VRF'}
               </button>
-              <button className="underline" disabled={pending} onClick={leaveSolo}>
+              <button className="link" disabled={pending} onClick={leaveSolo}>
                 Save for later and return to lobby
               </button>
             </>
@@ -225,11 +224,12 @@ const Battle = () => {
               <button className={styles.btn} onClick={startSolo}>
                 Play again
               </button>
-              <button className="underline" onClick={leaveSolo}>
+              <button className="link" onClick={leaveSolo}>
                 Return to lobby
               </button>
             </>
           )}
+          </div>
         </div>
       ) : (
         <GameInfo />

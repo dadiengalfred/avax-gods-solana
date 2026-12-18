@@ -5,7 +5,7 @@ body {
   margin: 0;
   background:
     linear-gradient(#090820a8, #07081bf5),
-    url("./assets/background/astral.jpg") center/cover fixed,
+    url("./assets/background/void.jpg") center/cover fixed,
     #080920;
   color: white;
   font: 16px system-ui;

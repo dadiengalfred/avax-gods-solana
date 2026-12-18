@@ -38,7 +38,7 @@ export default function Connect() {
     }
   }
   return (
-    <div className="flex flex-col gap-3 text-white font-rajdhani">
+    <div className="flex flex-col items-start gap-3 text-ink">
       {busy ? (
         'Connecting…'
       ) : (
@@ -46,7 +46,7 @@ export default function Connect() {
           {wallets.map((w) => (
             <CustomButton
               key={w.name}
-              title={'Connect ' + w.name + ' · Devnet'}
+              title={'Connect ' + w.name}
               handleClick={() => start(w)}
             />
           ))}

@@ -1,46 +1,46 @@
-// backgrounds
-import saiman from './background/saiman.jpg';
-import astral from './background/astral.jpg';
-import eoaalien from './background/eoaalien.jpg';
-import panight from './background/panight.jpg';
-import heroImg from './background/hero-img.jpg';
+// arenas
+import voidArena from './background/void.jpg';
+import forge from './background/forge.jpg';
+import frost from './background/frost.jpg';
+import grove from './background/grove.jpg';
+import heroImg from './background/hero.jpg';
 
-// cards
-import ace from './Ace.png';
-import bakezori from './Bakezori.png';
-import blackSolus from './Black_Solus.png';
-import calligrapher from './Calligrapher.png';
-import chakriAvatar from './Chakri_Avatar.png';
-import coalfist from './Coalfist.png';
-import desolator from './Desolator.png';
-import duskRigger from './Dusk_Rigger.png';
-import flamewreath from './Flamewreath.png';
-import furiosa from './Furiosa.png';
-import geomancer from './Geomancer.png';
-import goreHorn from './Gore_Horn.png';
-import heartseeker from './Heartseeker.png';
-import jadeMonk from './Jade_Monk.png';
-import kaidoExpert from './Kaido_Expert.png';
-import katara from './Katara.png';
-import kiBeholder from './Ki_Beholder.png';
-import kindling from './Kindling.png';
-import lanternFox from './Lantern_Fox.png';
-import mizuchi from './Mizuchi.png';
-import orizuru from './Orizuru.png';
-import scarletViper from './Scarlet_Viper.png';
-import stormKage from './Storm_Kage.png';
-import suzumebachi from './Suzumebachi.png';
-import tuskBoar from './Tusk_Boar.png';
-import twilightFox from './Twilight_Fox.png';
-import voidTalon from './Void_Talon.png';
-import whiplash from './Whiplash.png';
-import widowmaker from './Widowmaker.png';
-import xho from './Xho.png';
+// relic cards: the order is the on-chain art index (0..29)
+import emberwyrm from './cards/emberwyrm.webp';
+import voltfang from './cards/voltfang.webp';
+import tidecaller from './cards/tidecaller.webp';
+import shardback from './cards/shardback.webp';
+import ashenMonk from './cards/ashen_monk.webp';
+import gloomspore from './cards/gloomspore.webp';
+import riftstalker from './cards/riftstalker.webp';
+import ironhorn from './cards/ironhorn.webp';
+import solarSeraph from './cards/solar_seraph.webp';
+import frostlynx from './cards/frostlynx.webp';
+import coilshade from './cards/coilshade.webp';
+import cogwarden from './cards/cogwarden.webp';
+import nyxowl from './cards/nyxowl.webp';
+import thornqueen from './cards/thornqueen.webp';
+import magmaul from './cards/magmaul.webp';
+import stormkite from './cards/stormkite.webp';
+import duskblade from './cards/duskblade.webp';
+import hexwitch from './cards/hexwitch.webp';
+import prismjinn from './cards/prismjinn.webp';
+import bonepiper from './cards/bonepiper.webp';
+import vaultkeeper from './cards/vaultkeeper.webp';
+import neonKitsune from './cards/neon_kitsune.webp';
+import deepmaw from './cards/deepmaw.webp';
+import starhelm from './cards/starhelm.webp';
+import glitchimp from './cards/glitchimp.webp';
+import mirewalker from './cards/mirewalker.webp';
+import lumenMoth from './cards/lumen_moth.webp';
+import cinderFox from './cards/cinder_fox.webp';
+import tombwarden from './cards/tombwarden.webp';
+import riftTitan from './cards/rift_titan.webp';
 
 // logo
-import logo from './logo.svg';
+import logo from './logo.png';
 
-// icon
+// icons
 import attack from './attack.png';
 import defense from './defense.png';
 import alertIcon from './alertIcon.svg';
@@ -51,108 +51,78 @@ import player01 from './player01.png';
 import player02 from './player02.png';
 
 // sounds
-import attackSound from './sounds/attack.wav';
+import attackSound from './sounds/attack.mp3';
 import defenseSound from './sounds/defense.mp3';
 import explosion from './sounds/explosion.mp3';
 
 export const allCards = [
-  ace,
-  bakezori,
-  blackSolus,
-  calligrapher,
-  chakriAvatar,
-  coalfist,
-  desolator,
-  duskRigger,
-  flamewreath,
-  furiosa,
-  geomancer,
-  goreHorn,
-  heartseeker,
-  jadeMonk,
-  kaidoExpert,
-  katara,
-  kiBeholder,
-  kindling,
-  lanternFox,
-  mizuchi,
-  orizuru,
-  scarletViper,
-  stormKage,
-  suzumebachi,
-  tuskBoar,
-  twilightFox,
-  voidTalon,
-  whiplash,
-  widowmaker,
-  xho,
+  emberwyrm,
+  voltfang,
+  tidecaller,
+  shardback,
+  ashenMonk,
+  gloomspore,
+  riftstalker,
+  ironhorn,
+  solarSeraph,
+  frostlynx,
+  coilshade,
+  cogwarden,
+  nyxowl,
+  thornqueen,
+  magmaul,
+  stormkite,
+  duskblade,
+  hexwitch,
+  prismjinn,
+  bonepiper,
+  vaultkeeper,
+  neonKitsune,
+  deepmaw,
+  starhelm,
+  glitchimp,
+  mirewalker,
+  lumenMoth,
+  cinderFox,
+  tombwarden,
+  riftTitan,
+];
+
+// Display names, same order as allCards.
+export const cardNames = [
+  'Emberwyrm', 'Voltfang', 'Tidecaller', 'Shardback', 'Ashen Monk', 'Gloomspore',
+  'Riftstalker', 'Ironhorn', 'Solar Seraph', 'Frostlynx', 'Coilshade', 'Cogwarden',
+  'Nyxowl', 'Thornqueen', 'Magmaul', 'Stormkite', 'Duskblade', 'Hexwitch',
+  'Prismjinn', 'Bonepiper', 'Vaultkeeper', 'Neon Kitsune', 'Deepmaw', 'Starhelm',
+  'Glitchimp', 'Mirewalker', 'Lumen Moth', 'Cinder Fox', 'Tombwarden', 'Rift Titan',
 ];
 
 export {
-  saiman,
-  astral,
-  eoaalien,
-  panight,
   heroImg,
-
-  ace,
-  bakezori,
-  blackSolus,
-  calligrapher,
-  chakriAvatar,
-  coalfist,
-  desolator,
-  duskRigger,
-  flamewreath,
-  furiosa,
-  geomancer,
-  goreHorn,
-  heartseeker,
-  jadeMonk,
-  kaidoExpert,
-  katara,
-  kiBeholder,
-  kindling,
-  lanternFox,
-  mizuchi,
-  orizuru,
-  scarletViper,
-  stormKage,
-  suzumebachi,
-  tuskBoar,
-  twilightFox,
-  voidTalon,
-  whiplash,
-  widowmaker,
-  xho,
-
   logo,
-
   attack,
   defense,
   alertIcon,
   AlertIcon,
-
   player01,
   player02,
-
   attackSound,
   defenseSound,
   explosion,
 };
 
 export const battlegrounds = [
-  { id: 'bg-saiman', image: saiman, name: 'Saiman' },
-  { id: 'bg-astral', image: astral, name: 'Astral' },
-  { id: 'bg-eoaalien', image: eoaalien, name: 'Eoaalien' },
-  { id: 'bg-panight', image: panight, name: 'Panight' },
+  { id: 'bg-void', image: voidArena, name: 'Void Shelf' },
+  { id: 'bg-forge', image: forge, name: 'Magma Forge' },
+  { id: 'bg-frost', image: frost, name: 'Frost Citadel' },
+  { id: 'bg-grove', image: grove, name: 'Emerald Grove' },
 ];
 
 export const gameRules = [
-  'Card with the same defense and attack point will cancel each other out.',
-  'Attack points from the attacking card will deduct the opposing player’s health points.',
-  'If P1 does not defend, their health wil be deducted by P2’s attack.',
-  'If P1 defends, P2’s attack is equal to P2’s attack - P1’s defense.',
-  'If a player defends, they refill 3 Mana',
-  'If a player attacks, they spend 3 Mana',
+  'Each round both fighters pick Attack or Defend at the same time.',
+  'Strength A is rolled from 1 to 9 every round. Defense is D = 10 − A.',
+  'Attack costs 3 mana and needs at least 3. Defend restores 3 mana. Everyone starts with 10.',
+  'Attacked while attacking: you take the full strength A of your opponent.',
+  'Attacked while defending: you take max(0, A − D). Both defend: no damage.',
+  'Start with 25 HP, plus +3 / +6 / +10 HP from an equipped Common / Rare / Legendary relic.',
 ];

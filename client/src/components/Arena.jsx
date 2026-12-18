@@ -144,7 +144,7 @@ export default function Arena({ fighters, refs, round }) {
       flow += (wind.current - flow) * (1 - Math.exp(-3 * dt));
       ctx.clearRect(0, 0, w, h);
       if (!quiet) {
-        ctx.fillStyle = flow > 0.01 ? '#63ffd6' : flow < -0.01 ? '#ff839e' : '#c7aaff';
+        ctx.fillStyle = flow > 0.01 ? '#ffd2bd' : flow < -0.01 ? '#bcb9b3' : '#f1eeea';
         motes.forEach((m, i) => {
           m.x = (m.x + (flow * 110 + Math.sin(now * 0.001 + i) * 10) * dt * m.r + w) % w;
           m.y = (m.y - dt * 21 * m.r + h) % h;
@@ -209,9 +209,9 @@ export default function Arena({ fighters, refs, round }) {
     <>
       <canvas className="arena-fx" aria-hidden="true" ref={canvas} />
       <div className="arena-feed" title="SOL movement since entering the arena drives wind and light only">
-        <small>MAGICBLOCK · SOL/USD</small>
+        <small>MagicBlock oracle, SOL/USD</small>
         {feed ? (
-          <span style={{ color: feed.delta >= 0 ? '#78ffdc' : '#ff94b1' }}>
+          <span style={{ color: feed.delta >= 0 ? '#1d6b3a' : '#a72900' }}>
             ${feed.price.toFixed(4)} {feed.delta >= 0 ? '↑' : '↓'} {Math.abs(feed.delta).toFixed(3)}%
           </span>
         ) : (

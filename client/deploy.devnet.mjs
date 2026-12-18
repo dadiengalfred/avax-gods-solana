@@ -31,7 +31,7 @@ const PROGRAMDATA_HEADER = 45;
 const CHUNK = 950;
 const dry = process.argv.includes('--dry-run');
 
-const so = new Uint8Array(await readFile('../solana/target/devnet/avax_gods.so'));
+const so = new Uint8Array(await readFile('../solana/target/devnet/rift_relics.so'));
 const authority = await createKeyPairSignerFromBytes(
   Uint8Array.from(JSON.parse(await readFile(homedir() + '/.config/solana/id.json', 'utf8'))),
 );

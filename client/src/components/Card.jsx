@@ -1,31 +1,57 @@
 import React from 'react';
 import Tilt from 'react-parallax-tilt';
 
-import styles from '../styles';
-import { allCards } from '../assets';
+import { allCards, cardNames } from '../assets';
+import { SwordIcon, ShieldIcon } from './Icons';
 
-const generateRandomCardImage = () => allCards[Math.floor(Math.random() * (allCards.length - 1))];
+const randomArt = () => Math.floor(Math.random() * allCards.length);
+const art1 = randomArt();
+const art2 = randomArt();
 
-const img1 = generateRandomCardImage();
-const img2 = generateRandomCardImage();
+const Stat = ({ Icon, value, label, side }) => (
+  <div
+    className={`absolute top-2 ${side} flex items-center gap-1 bg-ink text-plate-ink pl-1.5 pr-2 py-0.5`}
+    title={label}
+  >
+    <Icon className="w-4 h-4" />
+    <span className="figure font-semibold text-lg leading-none">{value}</span>
+  </div>
+);
 
-const Card = ({ card, title, restStyles, cardRef, playerTwo }) => (
-  <Tilt>
-    <div ref={cardRef} className={`${styles.cardContainer} ${restStyles}`}>
-      <img src={playerTwo ? img2 : img1} alt="ace_card" className={styles.cardImg} />
+// One card for the whole game: the artwork is the only picture, cast in an ink frame,
+// and every piece of text sits in its own slot so nothing can run into anything else.
+const Card = ({ card, title, restStyles = '', cardRef, playerTwo, art, compact }) => {
+  const index = art ?? (playerTwo ? art2 : art1);
+  const name = cardNames[index];
+  const size = compact ? 'w-[180px] h-[232px]' : 'sm:w-[250px] w-[210px] sm:h-[322px] h-[270px]';
 
-      <div className={`${styles.cardPointContainer} sm:left-[21.2%] left-[22%] ${styles.flexCenter}`}>
-        <p className={`${styles.cardPoint} text-yellow-400`}>{card.att}</p>
-      </div>
-      <div className={`${styles.cardPointContainer} sm:right-[14.2%] right-[15%] ${styles.flexCenter}`}>
-        <p className={`${styles.cardPoint} text-red-700`}>{card.def}</p>
-      </div>
+  const body = (
+    <div
+      ref={cardRef}
+      className={`relative ${size} overflow-hidden bg-ink border-[3px] border-ink shadow-cast z-0 ${restStyles}`}
+    >
+      <img src={allCards[index]} alt={name} className="absolute inset-0 w-full h-full object-cover" />
+      <div className="absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-ink via-ink/80 to-transparent" />
 
-      <div className={`${styles.cardTextContainer} ${styles.flexCenter}`}>
-        <p className={styles.cardText}>{title}</p>
+      {card && <Stat Icon={SwordIcon} value={card.att} label="Attack" side="left-2" />}
+      {card && <Stat Icon={ShieldIcon} value={card.def} label="Defense" side="right-2" />}
+
+      <div className="absolute inset-x-0 bottom-0 px-3 pb-3 text-center">
+        {title ? (
+          <>
+            <p className="font-body font-medium text-xs text-plate-ink/75 truncate">{name}</p>
+            <p className="font-display font-bold uppercase sm:text-[26px] text-[22px] leading-tight text-plate-ink truncate">
+              {title}
+            </p>
+          </>
+        ) : (
+          <p className="font-display font-bold uppercase text-xl leading-tight text-plate-ink truncate">{name}</p>
+        )}
       </div>
     </div>
-  </Tilt>
-);
+  );
+
+  return compact ? body : <Tilt tiltMaxAngleX={6} tiltMaxAngleY={6}>{body}</Tilt>;
+};
 
 export default Card;

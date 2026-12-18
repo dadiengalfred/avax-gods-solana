@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 
 import CustomButton from './CustomButton';
 import { useGlobalContext } from '../context';
-import { alertIcon, gameRules } from '../assets';
+import { gameRules } from '../assets';
+import { InfoIcon } from './Icons';
 import styles from '../styles';
 
 const GameInfo = () => {
@@ -28,13 +29,13 @@ const GameInfo = () => {
   return (
     <>
       <div className={styles.gameInfoIconBox}>
-        <div className={`${styles.gameInfoIcon} ${styles.flexCenter}`} onClick={() => setToggleSidebar(true)}>
-          <img src={alertIcon} alt="info" className={styles.gameInfoIconImg} />
+        <div className={`${styles.gameInfoIcon} ${styles.flexCenter}`} role="button" aria-label="Rules" onClick={() => setToggleSidebar(true)}>
+          <InfoIcon className="w-6 h-6" />
         </div>
       </div>
 
       <div
-        className={`${styles.gameInfoSidebar} ${toggleSidebar ? 'translate-x-0' : 'translate-x-full'} ${styles.glassEffect} ${styles.flexBetween} backdrop-blur-3xl`}
+        className={`${styles.gameInfoSidebar} ${toggleSidebar ? 'translate-x-0' : 'translate-x-full'} ${styles.flexBetween}`}
       >
         <div className="flex flex-col">
           <div className={styles.gameInfoSidebarCloseBox}>
@@ -42,24 +43,24 @@ const GameInfo = () => {
               className={`${styles.flexCenter} ${styles.gameInfoSidebarClose}`}
               onClick={() => setToggleSidebar(false)}
             >
-              X
+              Close
             </div>
           </div>
 
-          <h3 className={styles.gameInfoHeading}>Game Rules:</h3>
+          <h3 className={styles.gameInfoHeading}>Rules</h3>
 
           <div className="mt-3">
             {gameRules.map((rule, index) => (
               <p key={`game-rule-${index}`} className={styles.gameInfoText}>
-                <span className="font-bold">{index + 1}</span>. {rule}
+                {rule}
               </p>
             ))}
           </div>
         </div>
 
         <div className={`${styles.flexBetween} mt-10 gap-4 w-full`}>
-          <CustomButton title="Change Battleground" handleClick={() => navigate('/battleground')} />
-          <CustomButton title="Exit Battle" handleClick={() => handleBattleExit()} />
+          <CustomButton secondary title="Arena" handleClick={() => navigate('/battleground')} />
+          <CustomButton secondary title="Exit battle" handleClick={() => handleBattleExit()} />
         </div>
       </div>
     </>

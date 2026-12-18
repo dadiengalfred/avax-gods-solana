@@ -25,14 +25,14 @@ const JoinBattle = () => {
   return (
     <>
       <h2 className={styles.joinHeadText}>
-        {contract?.network === 'local' ? 'Local validator' : 'Solana devnet'} · {liveBattles.length} open{' '}
+        {liveBattles.length} open{' '}
         {liveBattles.length === 1 ? 'battle' : 'battles'}
       </h2>
       <div className={styles.joinContainer}>
         {liveBattles.map((b) => (
           <div key={b.pubkey} className={styles.flexBetween}>
             <p className={styles.joinBattleTitle}>
-              <span className="text-green-400">●</span> {b.name} · {b.players[0].slice(0, 6)}…
+              {b.name}, hosted by {b.players[0].slice(0, 6)}…
             </p>
             <CustomButton title="Join" handleClick={() => submit(b.name)} disabled={busy} />
           </div>
@@ -59,11 +59,11 @@ const JoinBattle = () => {
         />
         <button
           type="button"
-          className="text-white underline text-left font-rajdhani text-lg"
+          className="link text-ink text-left text-base"
           disabled={busy || contract?.network !== 'devnet'}
           onClick={startSolo}
         >
-          Play vs Computer · Devnet fees apply
+          Play vs Computer instead
         </button>
       </div>
     </>

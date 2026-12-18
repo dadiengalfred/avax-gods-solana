@@ -1,4 +1,4 @@
-// Run against the loopback validator with avax_gods.so loaded.
+// Run against the loopback validator with rift_relics.so loaded.
 import assert from 'node:assert/strict';
 import { localPlayer } from './src/contract/solana.js';
 import { createSolanaRpc } from '@solana/kit';

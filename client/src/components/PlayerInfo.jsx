@@ -3,12 +3,12 @@ import styles from '../styles';
 
 const healthPoints = 25;
 
-const healthLevel = (points) => (points >= 12 ? 'bg-green-500' : points >= 6 ? 'bg-orange-500' : 'bg-red-500');
+const healthLevel = (points) => (points >= 12 ? 'bg-[#d6d3ce]' : points >= 6 ? 'bg-[#f2a03d]' : 'bg-ember');
 const marginIndexing = (index) => (index !== healthPoints - 1 ? 'mr-1' : 'mr-0');
 
 const PlayerInfo = ({ player, playerIcon, mt }) => (
   <div className={`${styles.flexCenter} ${mt ? 'mt-4' : 'mb-4'}`}>
-    <img data-for={`Player-${mt ? '1' : '2'}`} data-tip src={playerIcon} alt="player02" className="w-14 h-14 object-contain rounded-full" />
+    <img data-for={`Player-${mt ? '1' : '2'}`} data-tip src={playerIcon} alt="player02" className="w-14 h-14 object-cover border-[3px] border-ink grayscale" />
 
     <div
       data-for={`Health-${mt ? '1' : '2'}`}
@@ -19,7 +19,7 @@ const PlayerInfo = ({ player, playerIcon, mt }) => (
         <div
           key={`player-item-${item}`}
           className={`${styles.playerHealthBar} ${
-            index >= healthPoints ? 'bg-yellow-400' : healthLevel(player.health)
+            index >= healthPoints ? 'bg-[#e8c547]' : healthLevel(player.health)
           } ${marginIndexing(index)}`}
         />
       ))}
@@ -28,12 +28,12 @@ const PlayerInfo = ({ player, playerIcon, mt }) => (
     <div
       data-for={`Mana-${mt ? '1' : '2'}`}
       data-tip="Mana"
-      className={`${styles.flexCenter} ${styles.glassEffect} ${styles.playerMana}`}
+      className={`${styles.flexCenter} ${styles.playerMana}`}
     >
       {player.mana || 0}
     </div>
 
-    <ReactTooltip id={`Player-${mt ? '1' : '2'}`} effect="solid" backgroundColor="#7f46f0">
+    <ReactTooltip id={`Player-${mt ? '1' : '2'}`} effect="solid" backgroundColor="#111114">
       <p className={styles.playerInfo}>
         <span className={styles.playerInfoSpan}>Name:</span> {player?.playerName}
       </p>
@@ -41,8 +41,8 @@ const PlayerInfo = ({ player, playerIcon, mt }) => (
         <span className={styles.playerInfoSpan}>Address:</span> {player?.playerAddress?.slice(0, 10)}
       </p>
     </ReactTooltip>
-    <ReactTooltip id={`Health-${mt ? '1' : '2'}`} effect="solid" backgroundColor="#7f46f0" />
-    <ReactTooltip id={`Mana-${mt ? '1' : '2'}`} effect="solid" backgroundColor="#7f46f0" />
+    <ReactTooltip id={`Health-${mt ? '1' : '2'}`} effect="solid" backgroundColor="#111114" />
+    <ReactTooltip id={`Mana-${mt ? '1' : '2'}`} effect="solid" backgroundColor="#111114" />
   </div>
 );
 

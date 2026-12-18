@@ -13,6 +13,7 @@ import {
   getTransactionEncoder,
   getBase64Decoder,
 } from "@solana/kit";
+import { createRpc, DEVNET_RPC } from "./contract/rpc.js";
 import { getCreateAccountInstruction } from "@solana-program/system";
 import {
   TOKEN_PROGRAM_ADDRESS as programAddress,
@@ -82,7 +83,7 @@ export async function claim(wallet, card, onSent) {
   const { accounts } = await wallet.features["standard:connect"].connect();
   const account = accounts.find((a) => a.chains.includes("solana:devnet"));
   if (!account) throw Error("Switch wallet to Solana devnet.");
-  const rpc = createSolanaRpc("https://api.devnet.solana.com");
+  const rpc = createRpc(DEVNET_RPC);
   const rent = await rpc
     .getMinimumBalanceForRentExemption(BigInt(getMintSize()))
     .send();

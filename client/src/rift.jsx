@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getWallets } from '@wallet-standard/app';
 import { quote, outcome } from './market';
-import rise from './assets/Flamewreath.png';
-import hold from './assets/Jade_Monk.png';
-import fall from './assets/Void_Talon.png';
+import rise from './assets/cards/emberwyrm.webp';
+import hold from './assets/cards/shardback.webp';
+import fall from './assets/cards/frostlynx.webp';
 import './rift.css';
 
 const cards = [
@@ -149,7 +149,7 @@ function Duel({ live, switchMode }) {
   return (
     <main>
       <header>
-        <a href="/">← Avax Gods</a>
+        <a href="/">← Rift Relics</a>
         <strong>◈ RIFT</strong>
         <nav>
           {['Live', 'Practice'].map((m, i) => (

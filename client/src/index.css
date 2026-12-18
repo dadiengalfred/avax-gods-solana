@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Archivo:wght@400;500;600&family=Archivo+Narrow:wght@500;600&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -10,12 +10,53 @@
   margin: 0;
 }
 
+:root {
+  --ash: #bcb9b3;
+  --ink: #111114;
+  --ember: #f65311;
+  color-scheme: light;
+}
+html, body { overflow-x: clip; }
+body { font-family: Archivo, ui-sans-serif, sans-serif; color: var(--ink); background: var(--ash); }
+::selection { background: rgba(246, 83, 17, 0.35); color: var(--ink); }
+:focus-visible { outline: 3px solid #8c2000; outline-offset: 2px; }
+.figure { font-family: "Archivo Narrow", ui-sans-serif, sans-serif; font-variant-numeric: tabular-nums; }
+
+/* The concrete: a fine speck grain multiplied over the ash. */
+.cast-grain { isolation: isolate; }
+.cast-grain::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0.07; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.2 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Controls: ember primary pressed on a hard lip, secondary pressed in. */
+.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  background: var(--ember); color: var(--ink); box-shadow: 0 3px 0 #a72900;
+  font: 700 1rem/1.4 Oswald, ui-sans-serif, sans-serif; text-transform: uppercase; padding: .7rem 1.4rem;
+  transition: translate 90ms ease-out, box-shadow 90ms ease-out, background-color 90ms ease-out;
+}
+.btn-primary:hover { background: #ff6a2c; }
+.btn-primary:active { translate: 0 3px; box-shadow: 0 0 0 #a72900; }
+.btn-primary:disabled { opacity: .55; cursor: progress; }
+.btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  background: #aeaba5; color: var(--ink); border: 2px solid var(--ink); box-shadow: inset 0 2px 3px rgba(17,17,20,.3);
+  font: 700 1rem/1.4 Oswald, ui-sans-serif, sans-serif; text-transform: uppercase; padding: .6rem 1.2rem;
+  transition: background-color 90ms ease-out;
+}
+.btn-secondary:hover { background: #d6d3ce; }
+.btn-secondary:disabled { opacity: .55; }
+.link { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: #a72900; }
+@media (prefers-reduced-motion: reduce) { .btn-primary, .btn-secondary { transition: none; } }
+
 .head-text::before {
   content: "";
   display: flex;
   width: 4px;
   height: 100%;
-  background: #7f46f0;
+  background: #111114;
   margin-right: 12px;
 }
 
@@ -57,12 +98,8 @@
 }
 
 .gameload {
-  background: rgba(127, 70, 240, 0.15);
-  box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(3px);
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #bcb9b3;
+  border: 3px solid #111114;
 }
 
 body {
@@ -262,14 +299,12 @@ body {
   }
 }
 
-.arena { position:relative; overflow:hidden; isolation:isolate; }
-.arena::before {content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,transparent 18%,#070619ab 100%)}
+.arena { position:relative; overflow:hidden; isolation:isolate; background-color:#3a3833; background-blend-mode:luminosity; }
+.arena::before {content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,rgba(214,211,206,.20) 0%,rgba(188,185,179,.10) 55%,rgba(17,17,20,.40) 100%)}
 .arena-fx {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
-.arena-feed {position:absolute;right:18px;top:14px;display:grid;gap:4px;background:#100d24cc;border:1px solid #ffffff29;border-radius:12px;padding:10px 15px;font:600 13px monospace;color:white}
-.arena-feed small{font:10px monospace;letter-spacing:1px;color:#cbc6eb}
+.arena-feed {position:absolute;right:18px;top:14px;display:grid;gap:2px;background:#d6d3ce;border:3px solid #111114;box-shadow:4px 4px 0 #111114;padding:8px 14px;font:600 15px 'Archivo Narrow',sans-serif;font-variant-numeric:tabular-nums;color:#111114}
+.arena-feed small{font:500 12px Archivo,sans-serif;color:#2a2926}
 .arena-table{margin:auto 0;gap:5px}
-.arena-table button:enabled:hover{box-shadow:0 0 22px #ac91ff99}
-.arena-table button:disabled{opacity:.55;cursor:default}
 @media(max-height:900px){.arena-table{zoom:.82}}
 @media(max-height:760px){.arena-table{zoom:.68}}
 @media(max-width:1080px){

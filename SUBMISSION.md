@@ -1,9 +1,9 @@
-# Avax Gods on Solana — MagicBlock Blitz v11 submission
+# Rift Relics — MagicBlock Blitz v11 submission
 
 **Win a card. Reveal its rarity. Fight with it, or sell it.**
 
-- Live game: https://avaxgods-iota.vercel.app/
-- Source: https://github.com/dadiengalfred/avax-gods-solana
+- Live game: https://rift-relics.vercel.app/
+- Source: https://github.com/dadiengalfred/rift-relics
 
 A real-time card battler where every collectible is won in combat, rarity is decided by MagicBlock VRF, and rarity has real value in the next fight. That gives the market a reason to exist.
 
@@ -11,7 +11,7 @@ A real-time card battler where every collectible is won in combat, rarity is dec
 
 1. **Fight** the computer on a MagicBlock Ephemeral Rollup. One wallet signature opens the match and delegates it to the rollup. Every turn after that is signed by a temporary in-browser key the program accepts for this match only. No fees, no wallet pop-ups.
 2. **Settle automatically.** The deciding blow commits the match and returns it to Solana in the same instruction. No "finalize" step.
-3. **Reveal** a sealed victory card with MagicBlock VRF. Common, Rare or Legendary, plus one of 30 artworks, set by the verified callback.
+3. **Reveal** a sealed victory card with MagicBlock VRF. Common, Rare or Legendary, plus one of 30 original relic artworks, set by the verified callback.
 4. **Play the market.** Equip a card to start battles with +3, +6 or +10 HP. A listed card cannot be equipped, so every holder chooses between fighting with it and selling it.
 5. **Earn on resale.** Each sale pays 2.5% to the fee vault and 2.5% to the player who originally won the card. Champions earn every time their card trades.
 
@@ -32,7 +32,7 @@ A real-time card battler where every collectible is won in combat, rarity is dec
 
 ## Why it is fun without knowing crypto
 
-The original Avax Gods combat (simultaneous attack or defend, mana, rerolled strength) is intact, with physics-driven card lunges, recoil and shields. Crypto shows up as things players feel: instant turns, a mystery card reveal, a card that makes you stronger, and a price tag.
+Combat is simultaneous attack or defend with mana and a rerolled strength each round, shown with physics-driven card lunges, recoil and shields. Crypto shows up as things players feel: instant turns, a mystery card reveal, a card that makes you stronger, and a price tag.
 
 ## Demo script (2 minutes)
 
