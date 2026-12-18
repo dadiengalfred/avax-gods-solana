@@ -151,6 +151,8 @@ export function GlobalContextProvider({ children }) {
     };
   }, [contract]);
   useEffect(() => {
+    // The admin dashboard has its own login and never follows the game's wallet flow.
+    if (pathname === '/admin') return;
     let target;
     if (solo) {
       if (pathname !== '/battleground' || solo.result) target = '/computer';

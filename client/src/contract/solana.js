@@ -94,9 +94,14 @@ const playerKey = (owner) => pda('player', key(owner));
 const battleKey = (name) => pda('battle', name);
 const discriminator = async (name) =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(name))).slice(0, 8);
+// Read-only access for the admin stats, which decode the same accounts outside a wallet session.
+export const layouts = { Player: playerLayout, Solo: soloLayout, Relic: relicLayout, Battle: battleLayout };
+export const accountTag = async (type) => getBase58Decoder().decode(await discriminator('account:' + type));
+export const duelKey = (owner) => pda('duel', key(owner));
+export const vaultKey = () => pda('vault');
 const writable = (address) => ({ address, role: AccountRole.WRITABLE });
 const readonly = (address) => ({ address, role: AccountRole.READONLY });
-const delegation = address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
+export const delegation = address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
 const magic = address('Magic11111111111111111111111111111111111111');
 const commit = [readonly(magic), writable(address('MagicContext1111111111111111111111111111111'))];
 const acl = address('ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1');
