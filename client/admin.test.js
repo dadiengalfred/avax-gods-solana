@@ -79,7 +79,9 @@ test('stats count matches, exact wins, rarity and daily activity', () => {
       { signature: 's1', blockTime: BigInt(now / 1000), err: null },
       { signature: 's2', blockTime: BigInt((now - day) / 1000), err: { x: 1 } },
       { signature: 's3', blockTime: BigInt((now - 20 * day) / 1000), err: null },
+      { signature: 'r1', blockTime: BigInt(now / 1000), err: { x: 1 } },
     ],
+    retries: new Set(['r1']),
   });
   assert.deepEqual(s.computer, { matches: 8, playing: 1, wins: 5, losses: 2, winRate: 5 / 7, onRollup: 1 });
   assert.deepEqual(s.cards.rarity, [2, 0, 1]);
@@ -90,4 +92,6 @@ test('stats count matches, exact wins, rarity and daily activity', () => {
   assert.deepEqual(s.activity.days.slice(-2).map((d) => [d.count, d.failed]), [[1, 1], [1, 0]]);
   assert.equal(s.activity.days.reduce((t, d) => t + d.count, 0), 2);
   assert.equal(s.activity.recent[1].ok, false);
+  assert.equal(s.activity.oracleRepeats, 1);
+  assert.equal(s.activity.recent.length, 3);
 });

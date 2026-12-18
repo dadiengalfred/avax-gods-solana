@@ -4,6 +4,35 @@ import { programAddress, layouts, accountTag, duelKey, vaultKey, delegation } fr
 // The odds the program promises (see claim_relic): Common, Rare, Legendary.
 export const EXPECTED_RARITY = [0.75, 0.199, 0.051];
 const DAY = 86400000;
+const VRF_PROGRAM = 'Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz';
+// A failed transaction never changes, so its classification is kept for the life of the server.
+const retryCache = new Map();
+
+// MagicBlock's VRF oracle often delivers the same randomness more than once. The first
+// delivery reveals the card; the VRF program rejects the repeats before they reach this
+// program. Those repeats are signed and paid by the oracle, so no player ever sees them.
+// They are told apart by the instruction that failed: a player's transaction fails inside
+// this program, a repeat delivery fails in a top-level call to the VRF program.
+async function oracleRetries(rpc, signatures) {
+  const failed = signatures.filter((s) => s.err && !retryCache.has(s.signature));
+  for (let i = 0; i < failed.length; i += 10) {
+    await Promise.all(
+      failed.slice(i, i + 10).map(async ({ signature, err }) => {
+        try {
+          const tx = await rpc
+            .getTransaction(signature, { commitment: 'confirmed', encoding: 'json', maxSupportedTransactionVersion: 0 })
+            .send();
+          const at = Number(err?.InstructionError?.[0]);
+          const { accountKeys, instructions } = tx.transaction.message;
+          retryCache.set(signature, accountKeys[instructions[at]?.programIdIndex] === VRF_PROGRAM);
+        } catch {
+          // Unknown for now: counted as a real failure and checked again next time.
+        }
+      }),
+    );
+  }
+  return new Set(signatures.filter((s) => retryCache.get(s.signature)).map((s) => s.signature));
+}
 const decode = (layout, data) => layout.decode(getBase64Encoder().encode(data[0]), 8);
 
 async function every(rpc, type) {
@@ -49,9 +78,10 @@ export async function loadStats(rpc, rollup, now = Date.now()) {
       solos.push({ ...decode(layouts.Solo, account.data), onRollup: a.owner === delegation });
     else if (a?.owner === delegation) solos.push({ owner: players[i].playerAddress, unreadable: true });
   });
-  const [{ value: lamports }, rent] = await Promise.all([
+  const [{ value: lamports }, rent, retries] = await Promise.all([
     rpc.getBalance(vaultId, { commitment: 'confirmed' }).send(),
     rpc.getMinimumBalanceForRentExemption(0n).send(),
+    oracleRetries(rpc, signatures),
   ]);
   return summarize({
     players,
@@ -60,13 +90,14 @@ export async function loadStats(rpc, rollup, now = Date.now()) {
     battles,
     vault: { address: vaultId, lamports, rent },
     signatures,
+    retries,
     now,
   });
 }
 
 const n = (v) => Number(v);
 
-export function summarize({ players, solos, relics, battles, vault, signatures, now }) {
+export function summarize({ players, solos, relics, battles, vault, signatures, retries = new Set(), now }) {
   const names = Object.fromEntries(players.map((p) => [p.playerAddress, p.playerName]));
   const read = solos.filter((s) => !s.unreadable);
   const matches = read.reduce((t, s) => t + s.nonce, 0);
@@ -92,7 +123,11 @@ export function summarize({ players, solos, relics, battles, vault, signatures, 
     .sort((a, b) => b.cards - a.cards || b.matches - a.matches)
     .slice(0, 10);
 
-  // Transactions that touched the program on Solana, grouped by UTC day.
+  // Transactions that touched the program on Solana, grouped by UTC day. Repeat VRF
+  // deliveries are counted apart: they are the oracle's, not the players'.
+  const all = signatures;
+  const oracleRepeats = all.filter((s) => retries.has(s.signature)).length;
+  signatures = all.filter((s) => !retries.has(s.signature));
   const today = Math.floor(now / DAY);
   const days = Array.from({ length: 14 }, (_, i) => ({
     day: new Date((today - 13 + i) * DAY).toISOString().slice(0, 10),
@@ -106,7 +141,7 @@ export function summarize({ players, solos, relics, battles, vault, signatures, 
     days[slot].count += 1;
     if (s.err) days[slot].failed += 1;
   }
-  const oldest = signatures.at(-1)?.blockTime;
+  const oldest = all.at(-1)?.blockTime;
   return {
     generatedAt: now,
     players: {
@@ -143,9 +178,10 @@ export function summarize({ players, solos, relics, battles, vault, signatures, 
     top,
     activity: {
       days,
-      sampled: signatures.length,
+      oracleRepeats,
+      sampled: all.length,
       // When the last 1,000 transactions reach back less than 14 days, older days are cut off.
-      coversSince: signatures.length >= 1000 && oldest != null ? n(oldest) * 1000 : null,
+      coversSince: all.length >= 1000 && oldest != null ? n(oldest) * 1000 : null,
       last: signatures[0]?.blockTime != null ? n(signatures[0].blockTime) * 1000 : null,
       recent: signatures.slice(0, 12).map((s) => ({
         signature: s.signature,

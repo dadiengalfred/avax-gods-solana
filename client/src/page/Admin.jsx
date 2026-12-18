@@ -168,6 +168,7 @@ function Activity({ a }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 text-sm">
         <p className="text-ink-2">
           {total} in the last 14 days, {failed} failed. Last one {ago(a.last)}.
+          {a.oracleRepeats > 0 && ` Not counted: ${a.oracleRepeats} repeat deliveries from the MagicBlock VRF oracle, which the VRF program turned away after the card was already revealed.`}
         </p>
         <p className="flex gap-4" aria-hidden="true">
           <span className="flex items-center gap-1.5"><i className="w-3 h-3 bg-ink inline-block" />Succeeded</span>
