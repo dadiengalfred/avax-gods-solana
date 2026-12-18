@@ -14,6 +14,7 @@ import {
   getAddressEncoder,
   getProgramDerivedAddress,
   getU64Decoder,
+  getI64Decoder,
   getU64Encoder,
   getU32Encoder,
   getU32Decoder,
@@ -92,6 +93,15 @@ const battleLayout = getStructDecoder([
 const pda = async (...seeds) => (await getProgramDerivedAddress({ programAddress, seeds }))[0];
 const playerKey = (owner) => pda('player', key(owner));
 const battleKey = (name) => pda('battle', name);
+// Gasless online battles: the browser keys allowed to play each seat.
+const seatsLayout = getStructDecoder([
+  ['battle', pub],
+  ['sessions', getArrayDecoder(pub, { size: 2 })],
+  ['movedAt', getI64Decoder()],
+]);
+export const IDLE_SECONDS = 45;
+const seatsKey = async (battle) => pda('seats', key(battle));
+const decodeAs = (layout, a) => layout.decode(getBase64Encoder().encode(a.data[0]), 8);
 const discriminator = async (name) =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(name))).slice(0, 8);
 // Read-only access for the admin stats, which decode the same accounts outside a wallet session.
@@ -316,7 +326,7 @@ function game(rpc, owner, network, sign, login) {
   }
   async function snapshot() {
     const battles = await list('Battle', battleLayout);
-    const activeBattle = battles.find((b) => b.battleStatus !== 2 && b.players.includes(owner));
+    let activeBattle = battles.find((b) => b.battleStatus !== 2 && b.players.includes(owner));
     const owners = activeBattle?.battleStatus === 1 ? activeBattle.players : [owner];
     const { value } = await rpc
       .getMultipleAccounts([...(await Promise.all(owners.map(playerKey))), await pda('duel', key(owner))], {
@@ -334,14 +344,22 @@ function game(rpc, owner, network, sign, login) {
       account?.owner === programAddress
         ? soloLayout.decode(getBase64Encoder().encode(account.data[0]), 8)
         : null;
-    const players = value
-      .slice(0, -1)
-      .filter(Boolean)
-      .map((a) => {
-        if (a.owner !== programAddress) throw Error('Invalid player account');
-        const p = playerLayout.decode(getBase64Encoder().encode(a.data[0]), 8);
-        return { ...p, def: 10 - p.att };
-      });
+    let players;
+    if (value[0]?.owner === delegation) {
+      // This player is in a gasless online battle, which lives on the rollup.
+      const arena = await arenaOnRollup(await playerKey(owner));
+      activeBattle = arena.battle;
+      players = arena.players;
+    } else {
+      players = value
+        .slice(0, -1)
+        .filter(Boolean)
+        .map((a) => {
+          if (a.owner !== programAddress) throw Error('Invalid player account');
+          const p = playerLayout.decode(getBase64Encoder().encode(a.data[0]), 8);
+          return { ...p, def: 10 - p.att };
+        });
+    }
     if (activeBattle?.battleStatus === 3) {
       const b = activeBattle;
       b.privateMode = true;
@@ -391,6 +409,52 @@ function game(rpc, owner, network, sign, login) {
     if (activeBattle?.battleStatus === 1 && !activeBattle.privateMode) activeBattle.authenticated = !!tee;
     if (match) match.delegated = delegated;
     return { match, players, battles, pendingBattles: battles.filter((b) => !b.battleStatus), activeBattle };
+  }
+  // Reads a delegated online battle from the rollup: the battle, both player records and
+  // the seats. Right after a join or a result the rollup may still be syncing.
+  async function arenaOnRollup(me) {
+    const syncing = () => Object.assign(Error('Syncing the battle with MagicBlock…'), { quiet: true });
+    const mine = await read(eu, me);
+    if (mine?.owner !== programAddress) throw syncing();
+    const battleId = playerLayout.decode(getBase64Encoder().encode(mine.data[0]), 8).battle;
+    const b = await read(eu, battleId);
+    if (b?.owner !== programAddress) throw syncing();
+    const battle = decodeAs(battleLayout, b);
+    const [one, two, seat] = await Promise.all([
+      read(eu, await playerKey(battle.players[0])),
+      read(eu, await playerKey(battle.players[1])),
+      read(eu, await seatsKey(battleId)),
+    ]);
+    if ([one, two, seat].some((a) => a?.owner !== programAddress)) throw syncing();
+    const seats = decodeAs(seatsLayout, seat);
+    return {
+      battle: {
+        ...battle,
+        pubkey: battleId,
+        gasless: true,
+        sessions: seats.sessions,
+        movedAt: Number(seats.movedAt) * 1000,
+      },
+      players: [one, two].map((a) => {
+        const p = decodeAs(playerLayout, a);
+        return { ...p, def: 10 - p.att };
+      }),
+    };
+  }
+  async function arenaKeys(b) {
+    return [
+      writable(b.pubkey),
+      ...(await Promise.all(b.players.map(async (p) => writable(await playerKey(p))))),
+      writable(await seatsKey(b.pubkey)),
+      ...commit,
+    ];
+  }
+  async function arenaTurn(b, choice) {
+    const session = await sessionFor('pvp:' + owner);
+    const seat = b.players.indexOf(owner);
+    // A key from another browser cannot sign. Fall back to the wallet, still free.
+    const mine = session.address === b.sessions?.[seat] ? session : undefined;
+    return send('arena_turn', await arenaKeys(b), [...u32(b.round), choice], eu, mine);
   }
   async function seats(b) {
     return [
@@ -552,6 +616,47 @@ function game(rpc, owner, network, sign, login) {
       if (a?.owner !== programAddress) return null;
       return battleLayout.decode(getBase64Encoder().encode(a.data[0]), 8);
     },
+    // True if this room plays gasless on the rollup (it has seats for browser keys).
+    async gasless(name) {
+      const a = await read(rpc, await seatsKey(await battleKey(name)));
+      return a?.owner === programAddress;
+    },
+    async openRoom(name) {
+      const encoded = encodeName(name);
+      const session = await sessionFor('pvp:' + owner, true);
+      const id = await battleKey(name);
+      return send(
+        'open_room',
+        [...(await lobby(name)), writable(await seatsKey(id)), readonly(SYSTEM_PROGRAM_ADDRESS)],
+        [...encoded, ...key(session.address)],
+      );
+    },
+    async closeRoom(name) {
+      const id = await battleKey(name);
+      return send('close_room', [...(await lobby(name)), writable(await seatsKey(id))]);
+    },
+    // One signature: take the second seat, then hand the battle, both player records and
+    // the seats to the rollup so every turn after this is free.
+    async takeSeat(name) {
+      const id = await battleKey(name);
+      const b = await this.battle(name);
+      if (!b) throw Error('No room with that code.');
+      // Already seated (a repeated join): nothing to do.
+      if (b.players.includes(owner) && b.battleStatus === 1) return;
+      if (b.battleStatus !== 0) throw Error('That room already has two players.');
+      const session = await sessionFor('pvp:' + owner, true);
+      const seatId = await seatsKey(id);
+      const take = await ix('take_seat', [...(await lobby(name)), writable(seatId)], [...key(session.address)]);
+      const hand = async (kind, target) =>
+        ix('delegate_seat', [readonly(id), ...(await delegateKeys(target))], [kind]);
+      return submit([
+        take,
+        await hand(1, await playerKey(b.players[0])),
+        await hand(2, await playerKey(owner)),
+        await hand(3, seatId),
+        await hand(0, id),
+      ]);
+    },
     async createBattle(name) {
       const encoded = encodeName(name);
       return send('create_battle', [...(await lobby(name)), readonly(SYSTEM_PROGRAM_ADDRESS)], encoded);
@@ -563,10 +668,16 @@ function game(rpc, owner, network, sign, login) {
       return send('cancel_battle', await lobby(name));
     },
     async play(b, choice) {
+      if (b.gasless) return arenaTurn(b, choice);
       if (b.privateMode) return this.hidden(b, choice);
       return send('play', await seats(b), [choice, ...u32(b.round)]);
     },
+    // Claims the win when the opponent has not moved for IDLE_SECONDS (gasless only).
+    async claimIdle(b) {
+      return arenaTurn(b, 3);
+    },
     async quitBattle(b) {
+      if (b.gasless) return arenaTurn(b, 0);
       if (b.privateMode) return send('forfeit_private', await seats(b));
       return send('quit_battle', await seats(b));
     },

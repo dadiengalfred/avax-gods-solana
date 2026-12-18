@@ -1,5 +1,6 @@
-// Devnet end to end for multiplayer: quick match, a full game, a room with an invite
-// by name, and joining by code. Needs the dev server (npm run dev) for /api/lobby and
+// Devnet end to end for multiplayer: quick match and a full gasless game on the
+// MagicBlock rollup, an idle-opponent claim, a room with an invite by name, joining by
+// code, and the original wallet-signed path. Needs the dev server (npm run dev) for /api/lobby and
 // the two test keypairs. BASE overrides the server address.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ const load = async (f) =>
 const wait = (ms) => new Promise((d) => setTimeout(d, ms));
 const sent = { ok: 0 };
 const counted = (p) => new Proxy(p, {
-  get: (t, k) => (typeof t[k] === 'function' && ['createBattle', 'joinBattle', 'cancelBattle', 'play', 'quitBattle'].includes(k)
+  get: (t, k) => (typeof t[k] === 'function' && ['createBattle', 'joinBattle', 'cancelBattle', 'play', 'quitBattle', 'openRoom', 'takeSeat', 'closeRoom', 'claimIdle'].includes(k)
     ? async (...a) => { const r = await t[k](...a); sent.ok++; return r; }
     : t[k]),
 });
@@ -45,9 +46,21 @@ async function until(fn, what, tries = 60) {
 }
 async function clear(p) {
   const { activeBattle: x } = await p.snapshot();
-  if (x?.battleStatus === 0) await p.cancelBattle(x.name);
+  if (x?.battleStatus === 0) await ((await p.gasless(x.name)) ? p.closeRoom(x.name) : p.cancelBattle(x.name));
   else if (x?.battleStatus === 1) await p.quitBattle(x);
+  if (x?.battleStatus === 1) await settled(x.pubkey);
 }
+// Waits until a finished battle is back on Solana and both players are free again.
+async function settled(pubkey) {
+  return until(async () => {
+    const s = await a.snapshot();
+    const t = await b.snapshot();
+    const done = s.battles.find((x) => x.pubkey === pubkey);
+    return done?.battleStatus === 2 && !s.activeBattle && !t.activeBattle && done;
+  }, 'battle back on Solana', 90);
+}
+const lamports = async (p) => (await fetch('https://api.devnet.solana.com', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [p.owner, { commitment: 'confirmed' }] }) }).then((r) => r.json())).result.value;
+const times = [];
 async function playOut(maxRounds = 40) {
   for (let r = 0; r < maxRounds; r++) {
     const s = await a.snapshot();
@@ -59,7 +72,9 @@ async function playOut(maxRounds = 40) {
       if (!bt || bt.battleStatus !== 1) return r;
       if (bt.moves[bt.players.indexOf(p.owner)] !== 0) continue;
       const me = snap.players.find((x) => x.playerAddress === p.owner);
+      const t0 = Date.now();
       await p.play(bt, me.mana >= 3 ? 1 : 2);
+      times.push(Date.now() - t0);
     }
     await until(async () => { const x = (await a.snapshot()).activeBattle; return (!x || x.round !== battle.round || x.battleStatus !== 1) && 1; }, 'round');
   }
@@ -82,43 +97,83 @@ const am = (await lobby(a, 'hello')).match;
 assert.equal(am.code, bq.match.code);
 const [host, guest] = am.role === 'host' ? [a, b] : [b, a];
 let t = Date.now();
-await host.createBattle(am.code);
+await host.openRoom(am.code);
 await lobby(host, 'hello');
 await until(async () => { const x = await guest.battle(am.code); return x?.battleStatus === 0; }, 'host battle visible');
-await guest.joinBattle(am.code);
+await guest.takeSeat(am.code);
 const started = await until(async () => { const x = (await host.snapshot()).activeBattle; return x?.battleStatus === 1 && x; }, 'battle start');
+assert.ok(started.gasless, 'battle runs on the rollup');
+const before = [await lamports(a), await lamports(b)];
 console.log('Quick match: paired, opened and joined in', Date.now() - t, 'ms · room', am.code);
 const seen = await lobby(host, 'hello');
 assert.equal(seen.me.status, 'game');
 assert.equal(seen.match, null, 'pair clears once both are in');
 assert.equal((await lobby(guest, 'hello')).me.status, 'game');
 const rounds = await playOut();
-const end = (await a.snapshot()).battles.find((x) => x.pubkey === started.pubkey);
+const end = await settled(started.pubkey);
 assert.equal(end.battleStatus, 2);
-console.log('Game finished after', rounds, 'rounds · winner', name.get(end.winner));
+const after = [await lamports(a), await lamports(b)];
+// No wallet pays for a turn. The guest even gets the delegation deposit back at the end.
+assert.ok(after[0] >= before[0] && after[1] >= before[1], 'turns cost the wallets nothing');
+console.log('Wallet balance change during the game:', after.map((x, i) => x - before[i]), 'lamports');
+times.sort((x, y) => x - y);
+console.log('Gasless game finished after', rounds, 'rounds ·', times.length, 'turns, median', times[times.length >> 1], 'ms, no wallet fees · winner', name.get(end.winner), '· result back on Solana');
+
+// 1b. An opponent who stops moving loses after the idle limit.
+const idle = 'E2E' + Math.random().toString(36).slice(2, 8).toUpperCase();
+await a.openRoom(idle);
+await b.takeSeat(idle);
+let ib = await until(async () => { const x = (await a.snapshot()).activeBattle; return x?.battleStatus === 1 && x; }, 'idle battle');
+await a.play(ib, 2);
+ib = await until(async () => { const x = (await a.snapshot()).activeBattle; return x?.moves[0] && x; }, 'first move');
+await assert.rejects(a.claimIdle(ib), 'too early to claim');
+await wait(47000);
+await a.claimIdle((await a.snapshot()).activeBattle);
+const idleEnd = await settled(ib.pubkey);
+assert.equal(idleEnd.winner, a.owner);
+console.log('Idle opponent: claim refused early, accepted after 45 s, result back on Solana');
 
 // 2. Room plus invite by name.
 const room = 'E2E' + Math.random().toString(36).slice(2, 8).toUpperCase();
-await a.createBattle(room);
+await a.openRoom(room);
 await lobby(b, 'hello');
 const inv = await lobby(a, 'invite', { to: name.get(b.owner).toUpperCase() });
 assert.equal(inv.invited, name.get(b.owner));
 const got = await lobby(b, 'hello');
 assert.deepEqual(got.invites.map((i) => i.code), [room]);
-await b.joinBattle(room);
+await b.takeSeat(room);
 await lobby(b, 'dismiss', { code: room });
 await until(async () => (await a.snapshot()).activeBattle?.battleStatus === 1, 'invite join');
 assert.equal((await lobby(a, 'hello')).online.find((p) => p.wallet === b.owner)?.status, 'game');
 console.log('Invite by name: joined room', room);
-await b.quitBattle((await b.snapshot()).activeBattle);
+const forfeit = (await b.snapshot()).activeBattle;
+await b.quitBattle(forfeit);
+assert.equal((await settled(forfeit.pubkey)).winner, a.owner);
+console.log('Forfeit on the rollup: opponent wins, result back on Solana');
 
 // 3. Join by code with no lobby help at all.
 const code = 'E2E' + Math.random().toString(36).slice(2, 8).toUpperCase();
-await b.createBattle(code);
-await a.joinBattle(code);
+await b.openRoom(code);
+await b.closeRoom(code);
+assert.equal(await a.battle(code), null, 'closed room is gone');
+await b.openRoom(code + 'B');
+await a.takeSeat(code + 'B');
 await until(async () => (await b.snapshot()).activeBattle?.battleStatus === 1, 'code join');
-console.log('Join by code: joined room', code);
+console.log('Close room, then join by code: joined room', code + 'B');
+const q = (await a.snapshot()).activeBattle;
+await a.quitBattle(q);
+await settled(q.pubkey);
+
+// 4. The original wallet-signed path still works after the upgrade.
+const legacy = 'E2E' + Math.random().toString(36).slice(2, 8).toUpperCase();
+await a.createBattle(legacy);
+await b.joinBattle(legacy);
+const lb = await until(async () => { const x = (await a.snapshot()).activeBattle; return x?.battleStatus === 1 && x; }, 'legacy start');
+assert.ok(!lb.gasless);
+await a.play(lb, 2);
 await a.quitBattle((await a.snapshot()).activeBattle);
+await settled(lb.pubkey);
+console.log('Original wallet-signed battle still works');
 
 await lobby(a, 'bye');
 await lobby(b, 'bye');

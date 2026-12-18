@@ -270,7 +270,9 @@ Devnet rent is $(128 + \text{bytes}) \times 2{,}575$ lamports per account (mainn
 | Every later battle | — | — | 0 rent; one network fee plus any MagicBlock delegation fee | per battle |
 | Turns | — | — | **0** | rollup |
 | Claim a win | Card account | 98 | **581,950** + VRF request fee | per win |
-| Create an online battle | Battle account | 147 | **708,125** (refunded on cancel) | per lobby |
+| Open an online room | Battle + seats accounts | 147 + 112 | **708,125** + 618,000 (refunded on close) | per room |
+| Take the second seat | MagicBlock delegation deposits | — | refunded when the battle returns to Solana | per online battle |
+| Online turns | — | — | **0** | rollup |
 | Private arena | Scoreboard + move account + permission funding | 124 + 10 | 648,900 + 355,350 + 2,000,000 | per private battle |
 | Buy a card | — | — | the price + one network fee | per sale |
 
@@ -278,9 +280,10 @@ Each signature costs the standard 5,000-lamport network fee on Solana.
 
 ## 10. Online PvP and private moves
 
-- **Finding an opponent.** Every game is two players. *Find a match* pairs the two players who have waited longest; the first one opens the battle on Solana and the other joins it automatically, each with one wallet approval. *Create a room* opens a battle whose name is a six-character code (no look-alike characters) to share as a code or a link. A room host can invite any online player by name, or with Invite next to their name; the invite appears for that player, and Accept takes the second seat. Anyone with the code can also type it in.
+- **Finding an opponent.** Every game is two players. *Find a match* pairs the two players who have waited longest; the first one opens the battle on Solana and the other joins it automatically, each with one wallet approval. After that, no turn needs the wallet. *Create a room* opens a battle whose name is a six-character code (no look-alike characters) to share as a code or a link. A room host can invite any online player by name, or with Invite next to their name; the invite appears for that player, and Accept takes the second seat. Anyone with the code can also type it in.
 - **Who is online.** The lobby lists players on the Play online screen with their status: in the lobby, looking for a match, waiting in a room, starting a match or in game. Players in a game cannot be invited. Leaving the screen removes a player at once; a closed tab drops off within 20 seconds. The host can close a room before anyone joins and recover the rent.
-- **Public mode.** Both players submit moves to Solana. The round resolves when the second move lands; stale or duplicate moves are rejected.
+- **Gasless turns (MagicBlock Ephemeral Rollup).** Opening a room stores a throwaway browser key for the host; taking the second seat stores one for the guest. The guest's single join transaction takes the seat and delegates the battle, both player records and the seats account to the rollup. Each turn is then signed by the browser key on the rollup: no fees, no pop-ups, about 0.8 s median per move on devnet. The round resolves when the second move lands; stale or duplicate moves are rejected. The deciding move (knockout or forfeit) commits and undelegates all four accounts in the same instruction, so the result is back on Solana with no extra step. If an opponent stops answering, the player who has moved can claim the win after 45 seconds. A key only works for its own seat in its own battle and holds no SOL.
+- **Older battles.** Battles opened before the upgrade, and private battles, still use the original wallet-signed path (`create_battle`, `join_battle`, `play`).
 - **Private mode (MagicBlock TEE).** The scoreboard and a separate move account are delegated to the TEE rollup. The move account gets a permission with **no reader members**, so neither player can read the other's choice before resolving. Health, mana and readiness flags stay public. Choices are cleared after each round. Commit and finish after a knockout settle the battle on Solana. A stalled session can be ended by forfeit, which counts as a loss.
 
 ## 11. Live market effects
@@ -304,6 +307,7 @@ Damage drives the physics: card recoil is $8 + 4d$ px for $d$ damage, impact sha
 | Card (relic) | `["relic", match, match number]` | Owner, original winner, rarity, art, ask, sales, last price |
 | Fee vault | `["vault"]` | Receives 2.5% of every sale |
 | Battle | `["battle", name]` | Online lobby and public PvP state |
+| Seats | `["seats", battle]` | Browser keys for each seat and the last move time, for gasless PvP |
 | Scoreboard / moves | `["ring", battle]`, `["veil", battle]` | Private PvP on the TEE rollup |
 
 | Instruction | Layer | Purpose |
@@ -315,7 +319,9 @@ Damage drives the physics: card recoil is $8 + 4d$ px for $d$ damage, impact sha
 | `return_solo` | Rollup | Manual commit if an automatic one stalls |
 | `claim_relic` → `reveal_card` | Solana + VRF | Claim a win and receive the VRF callback |
 | `list_relic`, `buy_relic` | Solana | List, delist and buy with the fee split |
-| `create_battle`, `join_battle`, `cancel_battle`, `play`, `quit_battle` | Solana | Public PvP |
+| `open_room`, `close_room`, `take_seat`, `delegate_seat` | Solana | Gasless PvP: rooms, seats with browser keys, hand-off to the rollup |
+| `arena_turn` | Ephemeral Rollup | Gasless PvP turn, forfeit or idle claim; the deciding call commits and undelegates |
+| `create_battle`, `join_battle`, `cancel_battle`, `play`, `quit_battle` | Solana | Wallet-signed PvP (older battles, private mode) |
 | `open_ring`, `delegate_ring`, `seal`, `hidden_turn`, `return_ring`, `finish_ring`, `forfeit_private` | Solana + TEE | Private PvP |
 
 Source: [lib.rs](solana/programs/rift_relics/src/lib.rs), [solo.rs](solana/programs/rift_relics/src/solo.rs), [private.rs](solana/programs/rift_relics/src/private.rs). Client: [solana.js](client/src/contract/solana.js).
@@ -327,7 +333,7 @@ Source: [lib.rs](solana/programs/rift_relics/src/lib.rs), [solo.rs](solana/progr
 | Devnet end to end: one-signature start, session-key turns, auto commit, VRF, sale, equip | `REQUIRE_SESSION=1 node devnet.e2e.mjs` | Passed |
 | Fee vault and royalty amounts, equip rules | `node fixture.local.mjs` | Passed (exact lamport checks) |
 | Registration, PvP, quit, full knockout | `node battle.local.mjs` | Passed |
-| Devnet multiplayer: quick match and a full game, invite by name, join by code | `BASE=http://localhost:4173 node lobby.e2e.mjs` (with `npm run build && npx vite preview`) | Passed, 27 / 27 transactions confirmed |
+| Devnet multiplayer: quick match and a full gasless game on the rollup (wallets pay nothing for turns), idle-opponent claim, invite by name, forfeit, close room, join by code, and the older wallet-signed path | `BASE=http://localhost:4173 node lobby.e2e.mjs` (with `npm run build && npx vite preview`) | Passed, 32 / 32 transactions confirmed |
 | Computer victory and VRF rollback | `node market.local.mjs` | Passed |
 | Unit tests | `node --test` | 20 / 20 passed |
 | Game odds | `node odds.mjs` | Section 3 to 6 numbers |
@@ -375,7 +381,7 @@ cd ../client && node deploy.devnet.mjs
 
 The deploy script is resumable and verifies the on-chain bytes. Never commit keypairs; `solana/target` is git-ignored.
 
-**Hosting on Vercel.** Import the repository and set the root directory to `client`. [vercel.json](client/vercel.json) builds with Vite and falls back to `index.html` for app routes. [api/lobby.js](client/api/lobby.js) runs the multiplayer lobby (who is online, quick match, rooms and invites). Separate function instances do not share memory, so the lobby keeps its state in Upstash Redis: add a Redis store from the Vercel Storage tab, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Without them it falls back to memory, which is fine locally but splits players across instances on Vercel.
+**Hosting on Vercel.** Import the repository and set the root directory to `client`. [vercel.json](client/vercel.json) builds with Vite and falls back to `index.html` for app routes. [api/lobby.js](client/api/lobby.js) runs the multiplayer lobby (who is online, quick match, rooms and invites). Separate function instances do not share memory, so the lobby keeps its state in Upstash Redis: add a Redis store from the Vercel Storage tab, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` (the `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` names work too). Without them it falls back to memory, which is fine locally but splits players across instances on Vercel.
 
 ## 15. Limits
 

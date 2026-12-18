@@ -15,6 +15,8 @@ mod private;
 use private::*;
 mod solo;
 use solo::*;
+mod arena;
+use arena::*;
 #[ephemeral_rollups_sdk::anchor::ephemeral]
 #[program]
 pub mod rift_relics {
@@ -423,6 +425,106 @@ pub mod rift_relics {
         let b = &mut ctx.accounts.battle;
         let loser = b.seat(ctx.accounts.owner.key())?;
         b.finish(1 - loser, &mut ctx.accounts.first, &mut ctx.accounts.second);
+        Ok(())
+    }
+
+    // Gasless online battles (see arena.rs). The host opens a room with a browser key.
+    pub fn open_room(ctx: Context<OpenRoom>, name: String, session: Pubkey) -> Result<()> {
+        valid(&name)?;
+        let a = ctx.accounts;
+        a.battle.name = name;
+        a.battle.players[0] = a.owner.key();
+        a.player.battle = a.battle.key();
+        a.seats.battle = a.battle.key();
+        a.seats.sessions[0] = session;
+        Ok(())
+    }
+    pub fn close_room(ctx: Context<CloseRoom>) -> Result<()> {
+        ctx.accounts.player.battle = FREE;
+        Ok(())
+    }
+    // The guest takes the second seat with their own browser key. The same transaction
+    // then delegates the battle, both player records and the seats to the rollup.
+    pub fn take_seat(ctx: Context<TakeSeat>, session: Pubkey) -> Result<()> {
+        let a = ctx.accounts;
+        a.battle.players[1] = a.owner.key();
+        a.battle.status = STARTED;
+        a.player.battle = a.battle.key();
+        a.seats.sessions[1] = session;
+        a.seats.moved_at = Clock::get()?.unix_timestamp;
+        Ok(())
+    }
+    pub fn delegate_seat(ctx: Context<DelegateSeat>, kind: u8) -> Result<()> {
+        let a = ctx.accounts;
+        require_keys_eq!(*a.battle.owner, crate::ID, GameError::Unavailable);
+        let battle = Battle::try_deserialize(&mut &a.battle.try_borrow_data()?[..])?;
+        require!(battle.status == STARTED, GameError::Unavailable);
+        battle.seat(a.owner.key())?;
+        let key = a.battle.key();
+        let seeds: &[&[u8]] = match kind {
+            0 => &[b"battle", battle.name.as_bytes()],
+            1 => &[b"player", battle.players[0].as_ref()],
+            2 => &[b"player", battle.players[1].as_ref()],
+            3 => &[b"seats", key.as_ref()],
+            _ => return err!(GameError::Choice),
+        };
+        require_keys_eq!(
+            a.target.key(),
+            Pubkey::find_program_address(seeds, &crate::ID).0,
+            GameError::Participant
+        );
+        a.delegate_target(
+            &a.owner,
+            seeds,
+            ephemeral_rollups_sdk::cpi::DelegateConfig {
+                validator: Some(pubkey!("MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e")),
+                ..Default::default()
+            },
+        )?;
+        Ok(())
+    }
+    // One move on the rollup: 1 attack, 2 defend, 0 forfeit, 3 claim the win from an
+    // opponent who has not answered for IDLE_SECONDS. The deciding call settles on Solana.
+    pub fn arena_turn(ctx: Context<ArenaTurn>, round: u32, choice: u8) -> Result<()> {
+        let a = ctx.accounts;
+        let i = a.seat()?;
+        let now = Clock::get()?.unix_timestamp;
+        if a.battle.status == STARTED {
+            match choice {
+                0 => a.battle.finish(1 - i, &mut a.first, &mut a.second),
+                3 => {
+                    require!(
+                        a.battle.moves[i] != 0
+                            && a.battle.moves[1 - i] == 0
+                            && now - a.seats.moved_at >= IDLE_SECONDS,
+                        GameError::Busy
+                    );
+                    a.battle.finish(i, &mut a.first, &mut a.second);
+                }
+                1 | 2 => {
+                    require!(
+                        a.battle.round == round && a.battle.moves[i] == 0,
+                        GameError::Moved
+                    );
+                    let mana = if i == 0 { a.first.mana } else { a.second.mana };
+                    require!(choice != 1 || mana >= 3, GameError::Mana);
+                    a.battle.moves[i] = choice;
+                    a.seats.moved_at = now;
+                    if !a.battle.moves.contains(&0) {
+                        a.battle.resolve(&mut a.first, &mut a.second);
+                        if a.battle.status == STARTED {
+                            a.first.roll()?;
+                            a.second.roll()?;
+                        }
+                    }
+                }
+                _ => return err!(GameError::Choice),
+            }
+        }
+        // Ended battles (including a retry after a stalled return) go back to Solana.
+        if a.battle.status == ENDED {
+            a.settle()?;
+        }
         Ok(())
     }
 }

@@ -13,6 +13,7 @@ import {
 
 import Arena from '../components/Arena';
 import { isTransient } from '../contract/rpc';
+import { IDLE_SECONDS } from '../contract/solana';
 import { playAudio } from '../utils/animation.js';
 
 const Battle = () => {
@@ -43,6 +44,14 @@ const Battle = () => {
     return () => clearTimeout(id);
   }, [settling]);
   const battle = gameData.activeBattle;
+  // Ticks while a gasless opponent is thinking, to offer the idle-win claim on time.
+  const [now, setNow] = useState(Date.now());
+  const watching = !solo && battle?.gasless && battle.battleStatus === 1;
+  useEffect(() => {
+    if (!watching) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [watching]);
   if (!solo && battle?.battleStatus !== 1) return null;
   const local = contract?.network === 'local';
   const player1 = solo?.human ?? gameData.players.find((p) => p.playerAddress === walletAddress);
@@ -72,7 +81,9 @@ const Battle = () => {
       if (choice === 1 && player1.mana < 3) throw Error('Defend to recover mana. Attacking costs 3.');
       playAudio(choice === 1 ? attackSound : defenseSound).catch(() => {});
       if (!solo) {
+        const started = performance.now();
         await contract.play(battle, choice);
+        if (battle.gasless) setLatency(Math.round(performance.now() - started));
         return;
       }
       setThinking(true);
@@ -122,13 +133,23 @@ const Battle = () => {
             <p className="text-sm">{solo.summary || 'Attack costs 3 mana. Defend restores 3.'}</p>
           </div>
         ) : (
-          <div className="bg-ink/85 border-[3px] border-ink text-plate-ink p-3 text-center">
-            {battle.privateMode ? (
+          <div className="bg-ink/85 border-[3px] border-ink text-plate-ink p-3 text-center max-w-[420px]" aria-live="polite">
+            {battle.gasless ? (
+              <>
+                <strong className="font-display font-bold uppercase text-base">
+                  MagicBlock Ephemeral Rollup, round {battle.round + 1}
+                </strong>
+                <p className="text-xs text-plate-ink/75">
+                  No fees and no wallet pop-ups.{latency ? ' Last move confirmed in ' + latency + ' ms.' : ''}
+                </p>
+              </>
+            ) : battle.privateMode ? (
               <strong>MagicBlock {battle.step ? 'private arena setup' : 'private turns'}</strong>
             ) : (
               <strong>Public battle on Solana</strong>
             )}
             {contract.network === 'devnet' &&
+              !battle.gasless &&
               (battle.step || (!battle.privateMode && !battle.round && !battle.moves.some(Boolean))) && (
                 <div>
                   <button
@@ -146,6 +167,24 @@ const Battle = () => {
                 </div>
               )}
             {!battle.step && waiting && <p>Waiting for your opponent…</p>}
+            {battle.gasless &&
+              (() => {
+                const seat = battle.players.indexOf(walletAddress);
+                if (!battle.moves[seat] || battle.moves[1 - seat]) return null;
+                const left = Math.ceil((battle.movedAt + IDLE_SECONDS * 1000 - now) / 1000);
+                return left > 0 ? (
+                  <p className="text-xs text-plate-ink/75">If they do not move in {left} s, you can claim the win.</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="link text-plate-ink"
+                    disabled={pending}
+                    onClick={() => run(() => contract.claimIdle(battle))}
+                  >
+                    {pending ? 'Claiming…' : 'Opponent is away. Claim the win'}
+                  </button>
+                );
+              })()}
           </div>
         )}
         <div className="flex items-center flex-row">

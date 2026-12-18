@@ -65,8 +65,17 @@ export function GlobalContextProvider({ children }) {
   const freeing = useRef(null);
 
   // A player can sit in one battle at a time, so leave our own open room before joining another.
+  // Rooms opened with a browser key play gasless; older rooms use the original path.
+  async function dropRoom(code) {
+    if (await contract.gasless(code)) await contract.closeRoom(code);
+    else await contract.cancelBattle(code);
+  }
+  async function enter(code) {
+    if (await contract.gasless(code)) await contract.takeSeat(code);
+    else await contract.joinBattle(code);
+  }
   async function leaveOwnRoom(except) {
-    if (hosting && hosting !== except) await contract.cancelBattle(hosting);
+    if (onChain && onChain !== except) await dropRoom(onChain);
   }
   async function joinRoom(input) {
     const code = String(input || '').trim().toUpperCase();
@@ -78,7 +87,7 @@ export function GlobalContextProvider({ children }) {
       if (b.players[0] === walletAddress) throw Error('That is your own room. Share the code with your opponent.');
       if (b.battleStatus !== 0) throw Error(`The game in room ${code} has already started.`);
       await leaveOwnRoom(code);
-      await contract.joinBattle(code);
+      await enter(code);
       send('dismiss', { code }).catch(() => {});
     } catch (e) {
       setErrorMessage(e);
@@ -91,7 +100,7 @@ export function GlobalContextProvider({ children }) {
     const code = newCode(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
     setOpening(code);
     try {
-      await contract.createBattle(code);
+      await contract.openRoom(code);
       setOpened(code);
       await send('hello', { hosting: code }).catch(() => {});
       return code;
@@ -102,7 +111,7 @@ export function GlobalContextProvider({ children }) {
   async function closeRoom() {
     try {
       if (lobby?.me?.status === 'queue' || lobby?.match) await send('leave');
-      if (hosting) await contract.cancelBattle(hosting);
+      if (onChain) await dropRoom(onChain);
       setOpened('');
       await send('hello', { hosting: '' }).catch(() => {});
     } catch (e) {
@@ -120,13 +129,28 @@ export function GlobalContextProvider({ children }) {
       return false;
     }
   }
-  const findMatch = () => send('queue').catch(setErrorMessage);
-  const stopSearching = () => send('leave').catch(setErrorMessage);
+  // The player's own choice to search. If the lobby drops them (a sleeping background
+  // tab misses check-ins), the next check-in puts them back in the queue.
+  const [searching, setSearching] = useState(false);
+  const findMatch = () => {
+    setSearching(true);
+    return send('queue').catch(setErrorMessage);
+  };
+  const stopSearching = () => {
+    setSearching(false);
+    return send('leave').catch(setErrorMessage);
+  };
+  const lobbyStatus = lobby?.me?.status;
+  useEffect(() => {
+    if (lobby?.match || inGame) setSearching(false);
+    else if (searching && (lobbyStatus === 'idle' || lobbyStatus === 'room')) send('queue').catch(() => {});
+  }, [lobbyStatus, !!lobby?.match, inGame]);
   const declineInvite = (code) => send('dismiss', { code }).catch(setErrorMessage);
 
   // Quick match: once the lobby pairs two players, the host opens the battle on Solana
   // with the match code and the guest joins it as soon as it appears.
   const pairing = lobby?.match;
+  const seating = useRef(null);
   useEffect(() => {
     if (!pairing || inGame || freeing.current === pairing.code) return;
     let stopped = false;
@@ -141,7 +165,7 @@ export function GlobalContextProvider({ children }) {
         if (hosting === pairing.code) return;
         try {
           await leaveOwnRoom(pairing.code);
-          await contract.createBattle(pairing.code);
+          await contract.openRoom(pairing.code);
           setOpened(pairing.code);
           await send('hello', { hosting: pairing.code }).catch(() => {});
         } catch (e) {
@@ -155,11 +179,17 @@ export function GlobalContextProvider({ children }) {
         if (b && b.battleStatus !== 0 && !b.players.includes(walletAddress))
           return giveUp(Error('Someone else took that seat. Searching again…'));
         if (b?.battleStatus === 0 && b.players[0] === pairing.opponent.wallet) {
+          // The lobby can briefly drop and restore the match, which re-runs this effect.
+          // Only one join per code may be in flight.
+          if (seating.current === pairing.code) return;
+          seating.current = pairing.code;
           try {
             await leaveOwnRoom(pairing.code);
-            await contract.joinBattle(pairing.code);
+            await contract.takeSeat(pairing.code);
           } catch (e) {
             giveUp(e);
+          } finally {
+            seating.current = null;
           }
           return;
         }
@@ -263,7 +293,12 @@ export function GlobalContextProvider({ children }) {
         const prior = previous?.activeBattle;
 
         if (prior?.battleStatus === 1) {
-          const ended = next.battles.find((b) => b.pubkey === prior.pubkey && b.battleStatus === 2);
+          // A gasless battle reports its result on the rollup before Solana catches up.
+          const ended =
+            next.battles.find((b) => b.pubkey === prior.pubkey && b.battleStatus === 2) ??
+            (next.activeBattle?.pubkey === prior.pubkey && next.activeBattle.battleStatus === 2
+              ? next.activeBattle
+              : null);
           if (ended) {
             const won = ended.winner === walletAddress;
             setShowAlert({
@@ -286,7 +321,9 @@ export function GlobalContextProvider({ children }) {
       if (!stopped)
         timer = setTimeout(
           refresh,
-          previous?.activeBattle?.privateMode || previous?.match?.delegated ? 600 : 1800,
+          previous?.activeBattle?.privateMode || previous?.activeBattle?.gasless || previous?.match?.delegated
+            ? 600
+            : 1800,
         );
     }
     refresh();
