@@ -44,4 +44,4 @@ Combat is simultaneous attack or defend with mana and a rerolled strength each r
 
 ## Honest limits
 
-Test assets only. The computer's moves come from slot hashes, which are predictable. Card rarity uses VRF. The presence lobby is advisory and unauthenticated. No audit.
+Test assets only. The computer's moves come from slot hashes, which are predictable. Card rarity uses VRF. The multiplayer lobby is unauthenticated; seats and moves are checked on-chain. No audit.

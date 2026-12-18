@@ -26,7 +26,7 @@ Rift Relics is a real-time card battler on Solana devnet built with the MagicBlo
 8. [Real-time play on the Ephemeral Rollup](#8-real-time-play-on-the-ephemeral-rollup)
 9. [Costs per action](#9-costs-per-action)
 10. [Online PvP and private moves](#10-online-pvp-and-private-moves)
-11. [Live market effects and the Rift side game](#11-live-market-effects-and-the-rift-side-game)
+11. [Live market effects](#11-live-market-effects)
 12. [On-chain architecture](#12-on-chain-architecture)
 13. [Verification](#13-verification)
 14. [Run it yourself](#14-run-it-yourself)
@@ -278,23 +278,18 @@ Each signature costs the standard 5,000-lamport network fee on Solana.
 
 ## 10. Online PvP and private moves
 
-- **Lobbies.** Battle names are 1 to 32 letters or digits and each name is unique. Hosts check in every 4 seconds; a host silent for about 20 seconds disappears from discovery. The host can cancel before an opponent joins and recover the rent.
+- **Finding an opponent.** Every game is two players. *Find a match* pairs the two players who have waited longest; the first one opens the battle on Solana and the other joins it automatically, each with one wallet approval. *Create a room* opens a battle whose name is a six-character code (no look-alike characters) to share as a code or a link. A room host can invite any online player by name, or with Invite next to their name; the invite appears for that player, and Accept takes the second seat. Anyone with the code can also type it in.
+- **Who is online.** The lobby lists players on the Play online screen with their status: in the lobby, looking for a match, waiting in a room, starting a match or in game. Players in a game cannot be invited. Leaving the screen removes a player at once; a closed tab drops off within 20 seconds. The host can close a room before anyone joins and recover the rent.
 - **Public mode.** Both players submit moves to Solana. The round resolves when the second move lands; stale or duplicate moves are rejected.
 - **Private mode (MagicBlock TEE).** The scoreboard and a separate move account are delegated to the TEE rollup. The move account gets a permission with **no reader members**, so neither player can read the other's choice before resolving. Health, mana and readiness flags stay public. Choices are cleared after each round. Commit and finish after a knockout settle the battle on Solana. A stalled session can be ended by forfeit, which counts as a loss.
 
-## 11. Live market effects and the Rift side game
+## 11. Live market effects
 
 **Arena.** The battle screen reads SOL/USD from the MagicBlock oracle every 1.8 s and turns price movement into wind for the particle effects:
 
 $$\Delta = \left(\frac{\text{price}}{\text{price}_{\text{first}}} - 1\right) \times 100\%, \qquad \text{wind} = \tanh(18\,\Delta)$$
 
 Damage drives the physics: card recoil is $8 + 4d$ px for $d$ damage, impact shards number $12 + 5d$, and cards return on a damped spring $e^{-8t}\cos(22t)$. The oracle changes how battles look, never their odds. Quotes older than 6 s are rejected.
-
-**Rift (bonus game, `/rift.html`).** Predict SOL's next move with three cards over 12-second rounds (5 s in practice):
-
-$$\text{Hold if } \frac{|p_{\text{close}} - p_{\text{open}}|}{p_{\text{open}}} < 0.01\%, \quad \text{otherwise Rise or Fall}$$
-
-Prices are compared as integers scaled by $10^8$. First to 3 points wins. Rift scores in the browser and is a side game, separate from victory cards.
 
 ## 12. On-chain architecture
 
@@ -332,8 +327,9 @@ Source: [lib.rs](solana/programs/rift_relics/src/lib.rs), [solo.rs](solana/progr
 | Devnet end to end: one-signature start, session-key turns, auto commit, VRF, sale, equip | `REQUIRE_SESSION=1 node devnet.e2e.mjs` | Passed |
 | Fee vault and royalty amounts, equip rules | `node fixture.local.mjs` | Passed (exact lamport checks) |
 | Registration, PvP, quit, full knockout | `node battle.local.mjs` | Passed |
+| Devnet multiplayer: quick match and a full game, invite by name, join by code | `BASE=http://localhost:4173 node lobby.e2e.mjs` (with `npm run build && npx vite preview`) | Passed, 27 / 27 transactions confirmed |
 | Computer victory and VRF rollback | `node market.local.mjs` | Passed |
-| Unit tests | `node --test` | 6 / 6 passed |
+| Unit tests | `node --test` | 20 / 20 passed |
 | Game odds | `node odds.mjs` | Section 3 to 6 numbers |
 | Program bytes | `node deploy.devnet.mjs` | Devnet program matches the build byte for byte |
 
@@ -379,11 +375,11 @@ cd ../client && node deploy.devnet.mjs
 
 The deploy script is resumable and verifies the on-chain bytes. Never commit keypairs; `solana/target` is git-ignored.
 
-**Hosting on Vercel.** Import the repository and set the root directory to `client`. [vercel.json](client/vercel.json) builds with Vite, serves `rift.html`, and falls back to `index.html` for app routes. [api/presence.js](client/api/presence.js) serves the online lobby at `/api/presence` as a serverless function. Its memory resets on cold starts, but hosts check in every 4 seconds, so the lobby refills almost immediately. No environment variables are needed.
+**Hosting on Vercel.** Import the repository and set the root directory to `client`. [vercel.json](client/vercel.json) builds with Vite and falls back to `index.html` for app routes. [api/lobby.js](client/api/lobby.js) runs the multiplayer lobby (who is online, quick match, rooms and invites). Separate function instances do not share memory, so the lobby keeps its state in Upstash Redis: add a Redis store from the Vercel Storage tab, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Without them it falls back to memory, which is fine locally but splits players across instances on Vercel.
 
 ## 15. Limits
 
 - Devnet only. Test assets have no monetary value. No audit.
 - Battle strengths and the computer's choices come from slot-based hashes, which are predictable. They decide entertainment outcomes only. Card rarity, the part with market value, uses VRF.
-- The presence lobby is advisory and unauthenticated. It can hide or show hosts but cannot join a match or move for anyone.
+- The lobby is unauthenticated: it trusts the wallet address a browser reports. It can only show players, pair them and pass room codes. Seats and moves are checked by the program on Solana.
 - Private PvP on the TEE rollup is built, but a full two-wallet private match has not been verified end to end yet.

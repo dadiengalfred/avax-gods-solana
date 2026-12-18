@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 
 import { useLobby } from './useLobby';
 import { friendlyError, isTransient } from '../contract/rpc';
+import { newCode } from '../../lobby.js';
 
 const GlobalContext = createContext();
 export const useGlobalContext = () => useContext(GlobalContext);
@@ -41,11 +42,139 @@ export function GlobalContextProvider({ children }) {
     player2Ref = useRef();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { online, unavailable } = useLobby(contract, gameData.activeBattle, pathname === '/join-battle');
-  const liveBattles = gameData.pendingBattles.filter(
-    (b) =>
-      b.players[0] !== walletAddress && online.includes([contract.network, b.pubkey, b.players[0]].join('/')),
-  );
+  const mine = gameData.activeBattle;
+  // The open room this player hosts on Solana, if any. Its name is the room code.
+  const onChain = mine?.battleStatus === 0 && mine.players[0] === walletAddress ? mine.name : '';
+  // A room we just opened, until the next Solana read shows it. Without this a check-in
+  // sent in between would tell the lobby the room is gone and drop its invites.
+  const [opened, setOpened] = useState('');
+  useEffect(() => {
+    if (onChain || mine?.battleStatus === 1) setOpened('');
+  }, [onChain, mine?.battleStatus]);
+  const hosting = onChain || opened;
+  const inGame = mine?.battleStatus === 1;
+  const registered = !!contract && gameData.players.some((p) => p.playerAddress === walletAddress);
+  const { lobby, unavailable, send } = useLobby({
+    contract,
+    active: registered && (pathname === '/join-battle' || !!hosting || inGame),
+    hosting,
+    inGame,
+  });
+  const [joining, setJoining] = useState('');
+  const [opening, setOpening] = useState('');
+  const freeing = useRef(null);
+
+  // A player can sit in one battle at a time, so leave our own open room before joining another.
+  async function leaveOwnRoom(except) {
+    if (hosting && hosting !== except) await contract.cancelBattle(hosting);
+  }
+  async function joinRoom(input) {
+    const code = String(input || '').trim().toUpperCase();
+    if (!code) return;
+    setJoining(code);
+    try {
+      const b = await contract.battle(code);
+      if (!b) throw Error(`No room with code ${code}. Check the code and try again.`);
+      if (b.players[0] === walletAddress) throw Error('That is your own room. Share the code with your opponent.');
+      if (b.battleStatus !== 0) throw Error(`The game in room ${code} has already started.`);
+      await leaveOwnRoom(code);
+      await contract.joinBattle(code);
+      send('dismiss', { code }).catch(() => {});
+    } catch (e) {
+      setErrorMessage(e);
+    } finally {
+      setJoining('');
+    }
+  }
+  async function openRoom() {
+    if (hosting) return hosting;
+    const code = newCode(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
+    setOpening(code);
+    try {
+      await contract.createBattle(code);
+      setOpened(code);
+      await send('hello', { hosting: code }).catch(() => {});
+      return code;
+    } finally {
+      setOpening('');
+    }
+  }
+  async function closeRoom() {
+    try {
+      if (lobby?.me?.status === 'queue' || lobby?.match) await send('leave');
+      if (hosting) await contract.cancelBattle(hosting);
+      setOpened('');
+      await send('hello', { hosting: '' }).catch(() => {});
+    } catch (e) {
+      setErrorMessage(e);
+    }
+  }
+  async function invite(to) {
+    try {
+      const code = await openRoom();
+      const { invited } = await send('invite', { to, hosting: code });
+      setShowAlert({ status: true, type: 'success', message: `Invite sent to ${invited}. Room ${code}.` });
+      return true;
+    } catch (e) {
+      setErrorMessage(e);
+      return false;
+    }
+  }
+  const findMatch = () => send('queue').catch(setErrorMessage);
+  const stopSearching = () => send('leave').catch(setErrorMessage);
+  const declineInvite = (code) => send('dismiss', { code }).catch(setErrorMessage);
+
+  // Quick match: once the lobby pairs two players, the host opens the battle on Solana
+  // with the match code and the guest joins it as soon as it appears.
+  const pairing = lobby?.match;
+  useEffect(() => {
+    if (!pairing || inGame || freeing.current === pairing.code) return;
+    let stopped = false;
+    freeing.current = pairing.code;
+    const giveUp = (e) => {
+      if (stopped) return;
+      setErrorMessage(e);
+      send('leave').catch(() => {});
+    };
+    (async () => {
+      if (pairing.role === 'host') {
+        if (hosting === pairing.code) return;
+        try {
+          await leaveOwnRoom(pairing.code);
+          await contract.createBattle(pairing.code);
+          setOpened(pairing.code);
+          await send('hello', { hosting: pairing.code }).catch(() => {});
+        } catch (e) {
+          giveUp(e);
+        }
+        return;
+      }
+      // Guest: wait for the host's battle, then take the second seat.
+      for (let i = 0; i < 60 && !stopped; i++) {
+        const b = await contract.battle(pairing.code).catch(() => null);
+        if (b && b.battleStatus !== 0 && !b.players.includes(walletAddress))
+          return giveUp(Error('Someone else took that seat. Searching again…'));
+        if (b?.battleStatus === 0 && b.players[0] === pairing.opponent.wallet) {
+          try {
+            await leaveOwnRoom(pairing.code);
+            await contract.joinBattle(pairing.code);
+          } catch (e) {
+            giveUp(e);
+          }
+          return;
+        }
+        await new Promise((ok) => setTimeout(ok, 1500));
+      }
+      giveUp(Error(`${pairing.opponent.name} did not open the battle. Searching again…`));
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [pairing?.code]);
+  useEffect(() => {
+    if (!pairing) freeing.current = null;
+  }, [pairing]);
+
   const match = gameData.match;
   const fighter = (i) => ({
     health: match.health[i],
@@ -102,6 +231,20 @@ export function GlobalContextProvider({ children }) {
     const message = friendlyError(error);
     setShowAlert({ status: true, type: 'failure', message: message.slice(0, 150) });
   }
+  // Local browser tests only (VITE_TEST_WALLETS=true at build time, never set on Vercel).
+  useEffect(() => {
+    // eslint-disable-next-line no-undef
+    if (!__TEST_WALLETS__) return;
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
+    window.testWallet = async (n) => {
+      const [{ createKeyPairSignerFromBytes }, { devnetSigner }] = await Promise.all([
+        import('@solana/kit'),
+        import('../contract/solana'),
+      ]);
+      const bytes = await (await fetch('/api/test-wallet/' + n)).json();
+      setContract(await devnetSigner(await createKeyPairSignerFromBytes(Uint8Array.from(bytes))));
+    };
+  }, []);
   useEffect(() => {
     if (!showAlert.status) return;
     const id = setTimeout(() => setShowAlert({ status: false }), 5000);
@@ -129,6 +272,8 @@ export function GlobalContextProvider({ children }) {
               message: won ? 'You won the battle!' : 'You lost the battle!',
             });
             setBattleName('');
+            // Back to the online lobby, ready for the next match.
+            navigate('/join-battle');
           }
         }
         if (previous?.match?.status === 2 && next.match?.status === 5) navigate('/market');
@@ -159,6 +304,7 @@ export function GlobalContextProvider({ children }) {
     } else if (!contract || !gameData.players.length) target = '/';
     else if (pathname === '/battleground') return;
     else if (gameData.activeBattle?.battleStatus === 1) target = '/battle/' + gameData.activeBattle.name;
+    else if (hosting && pathname !== '/market') target = '/join-battle';
     else if (!['/join-battle', '/market'].includes(pathname)) target = '/create-battle';
     if (target && target !== pathname) navigate(target, { replace: true });
   }, [gameData, contract, pathname, solo]);
@@ -170,8 +316,18 @@ export function GlobalContextProvider({ children }) {
         equip,
         leaveSolo,
         startSolo,
-        liveBattles,
+        lobby,
         unavailable,
+        hosting,
+        joining,
+        opening,
+        joinRoom,
+        openRoom,
+        closeRoom,
+        invite,
+        findMatch,
+        stopSearching,
+        declineInvite,
         contract,
         checkingPlayer: !!contract && loadedContract !== contract,
         setContract,

@@ -1,14 +1,13 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGlobalContext } from '../context';
-import { CustomButton, GameLoad, PageHOC } from '../components';
+import { CustomButton, PageHOC } from '../components';
 
 const CreateBattle = () => {
   const { contract, gameData, startSolo, equipped } = useGlobalContext();
   const local = contract?.network === 'local';
   const unclaimed = gameData.match?.status === 2;
   const navigate = useNavigate();
-  if (gameData.activeBattle?.battleStatus === 0) return <GameLoad />;
   return (
     <div className="flex flex-col items-start gap-3 text-ink-2 max-w-[52ch]">
       <CustomButton
@@ -42,11 +41,7 @@ const CreateBattle = () => {
         title={contract?.network === 'local' ? 'Play multiplayer' : 'Play online'}
         handleClick={() => navigate('/join-battle')}
       />
-      <p>
-        {contract?.network === 'local'
-          ? 'Find players on this local validator.'
-          : 'Find active players on Solana devnet.'}
-      </p>
+      <p>Find a match, open a room for a friend, or accept an invite.</p>
     </div>
   );
 };

@@ -31,7 +31,7 @@ const RelicShelf = () => (
   </figure>
 );
 
-const PageHOC = (Component, title, description) => () => {
+const PageHOC = (Component, title, description, { wide = false } = {}) => () => {
   const { showAlert } = useGlobalContext();
   const navigate = useNavigate();
 
@@ -45,13 +45,14 @@ const PageHOC = (Component, title, description) => () => {
             <Mark className="w-8 h-8" />
             <span className="font-display font-bold uppercase text-2xl leading-none">Rift Relics</span>
           </button>
-          <a className="link text-sm" href="/rift.html" target="_blank" rel="noreferrer">
-            Bonus game: Rift Market Duel
-          </a>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1240px] mx-auto px-6 sm:px-10 py-8 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12 items-center">
+      <main
+        className={`flex-1 w-full max-w-[1240px] mx-auto px-6 sm:px-10 py-8 grid gap-12 ${
+          wide ? 'content-start' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center'
+        }`}
+      >
         <section className="min-w-0">
           <h1 className="font-display font-bold uppercase text-ink text-5xl sm:text-[4.25rem] leading-[1.02] [overflow-wrap:break-word]">
             {title}
@@ -59,7 +60,7 @@ const PageHOC = (Component, title, description) => () => {
           <p className="text-xl text-ink-2 mt-4 mb-6 max-w-[38ch]">{description}</p>
           <Component />
         </section>
-        <RelicShelf />
+        {!wide && <RelicShelf />}
       </main>
 
       <footer className="w-full max-w-[1240px] mx-auto px-6 sm:px-10 pb-6 text-sm text-ink-2">

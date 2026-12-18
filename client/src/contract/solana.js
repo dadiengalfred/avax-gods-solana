@@ -99,6 +99,7 @@ export const layouts = { Player: playerLayout, Solo: soloLayout, Relic: relicLay
 export const accountTag = async (type) => getBase58Decoder().decode(await discriminator('account:' + type));
 export const duelKey = (owner) => pda('duel', key(owner));
 export const vaultKey = () => pda('vault');
+export { playerKey, battleKey };
 const writable = (address) => ({ address, role: AccountRole.WRITABLE });
 const readonly = (address) => ({ address, role: AccountRole.READONLY });
 export const delegation = address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
@@ -543,6 +544,13 @@ function game(rpc, owner, network, sign, login) {
         ],
         [...u32(index), ...encoded],
       );
+    },
+    // The battle behind a room code, or null if no such room exists.
+    async battle(name) {
+      if (!/^[A-Za-z0-9]{1,32}$/.test(name)) return null;
+      const a = await read(rpc, await battleKey(name));
+      if (a?.owner !== programAddress) return null;
+      return battleLayout.decode(getBase64Encoder().encode(a.data[0]), 8);
     },
     async createBattle(name) {
       const encoded = encodeName(name);
