@@ -45,5 +45,17 @@ export function friendlyError(error) {
       : 'Could not reach Solana devnet. Check your connection and try again.';
   }
   if (serverError(error)) return 'Solana devnet could not process that just now. The battle will refresh in a moment.';
+  if (outOfSol(error))
+    return 'Not enough devnet SOL in your wallet. Get free devnet SOL at faucet.solana.com, then try again.';
   return error?.message || String(error);
+}
+
+// A failed simulation that ran out of lamports, for fees, rent or a deposit.
+function outOfSol(error) {
+  for (let e = error, i = 0; e && i < 4; e = e.cause, i++) {
+    const text = [e.message, ...(e.context?.logs ?? [])].join('\n');
+    if (/insufficient lamports|insufficient funds|InsufficientFunds|Attempt to debit an account but found no record/i.test(text))
+      return true;
+  }
+  return false;
 }

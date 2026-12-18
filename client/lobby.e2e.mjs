@@ -15,7 +15,14 @@ const sent = { ok: 0 };
 const counted = (p) => new Proxy(p, {
   get: (t, k) => (typeof t[k] === 'function' && ['createBattle', 'joinBattle', 'cancelBattle', 'play', 'quitBattle', 'openRoom', 'takeSeat', 'closeRoom', 'claimIdle'].includes(k)
     ? async (...a) => { const r = await t[k](...a); sent.ok++; return r; }
-    : t[k]),
+    : k === 'snapshot'
+      ? async () => {
+          // Like the app: a battle that is still syncing with the rollup is read again.
+          for (let i = 0; ; i++) {
+            try { return await t.snapshot(); } catch (e) { if (!e.quiet || i > 20) throw e; await wait(1000); }
+          }
+        }
+      : t[k]),
 });
 const a = counted(await devnetSigner(await load('devtest1-keypair.json')));
 const b = counted(await devnetSigner(await load('devtest2-keypair.json')));

@@ -171,7 +171,8 @@ const Battle = () => {
               (() => {
                 const seat = battle.players.indexOf(walletAddress);
                 if (!battle.moves[seat] || battle.moves[1 - seat]) return null;
-                const left = Math.ceil((battle.movedAt + IDLE_SECONDS * 1000 - now) / 1000);
+                // A small margin for the rollup's clock, which can trail the browser's.
+                const left = Math.ceil((battle.movedAt + (IDLE_SECONDS + 3) * 1000 - now) / 1000);
                 return left > 0 ? (
                   <p className="text-xs text-plate-ink/75">If they do not move in {left} s, you can claim the win.</p>
                 ) : (

@@ -673,8 +673,17 @@ function game(rpc, owner, network, sign, login) {
       return send('play', await seats(b), [choice, ...u32(b.round)]);
     },
     // Claims the win when the opponent has not moved for IDLE_SECONDS (gasless only).
+    // The rollup's clock can trail the browser's by a few seconds, so a claim made right at
+    // the limit may be refused as early. Rollup turns are free: retry for a short while.
     async claimIdle(b) {
-      return arenaTurn(b, 3);
+      for (let i = 0; ; i++) {
+        try {
+          return await arenaTurn(b, 3);
+        } catch (e) {
+          if (i >= 6) throw e;
+          await new Promise((ok) => setTimeout(ok, 2000));
+        }
+      }
     },
     async quitBattle(b) {
       if (b.gasless) return arenaTurn(b, 0);

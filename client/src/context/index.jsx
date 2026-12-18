@@ -284,7 +284,8 @@ export function GlobalContextProvider({ children }) {
     if (!contract) return;
     let stopped = false,
       timer,
-      previous;
+      previous,
+      settling = 0;
     async function refresh() {
       try {
         const next = await contract.snapshot();
@@ -294,11 +295,24 @@ export function GlobalContextProvider({ children }) {
 
         if (prior?.battleStatus === 1) {
           // A gasless battle reports its result on the rollup before Solana catches up.
-          const ended =
+          let ended =
             next.battles.find((b) => b.pubkey === prior.pubkey && b.battleStatus === 2) ??
             (next.activeBattle?.pubkey === prior.pubkey && next.activeBattle.battleStatus === 2
               ? next.activeBattle
               : null);
+          // Right after a battle returns to Solana, the player is already free but the
+          // finished battle may not be listed yet. Read it directly, and keep the battle
+          // screen until the result can be shown.
+          if (!ended && !next.activeBattle) {
+            const b = await contract.battle(prior.name).catch(() => null);
+            if (stopped) return;
+            if (b?.battleStatus === 2) ended = b;
+            else if (settling++ < 15) {
+              timer = setTimeout(refresh, 800);
+              return;
+            }
+          }
+          settling = 0;
           if (ended) {
             const won = ended.winner === walletAddress;
             setShowAlert({
